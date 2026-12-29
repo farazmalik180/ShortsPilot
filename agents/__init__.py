@@ -1,0 +1,1 @@
+"""ShortsPilot CrewAI agent definitions."""

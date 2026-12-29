@@ -1,0 +1,54 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets & Environment (NEVER commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+client_secrets.json
+client_secret*.json
+token.json
+youtube_token.json
+secrets/
+
+# Local runtime state & media outputs
+*.db
+*.sqlite
+*.sqlite3
+data/
+outputs/
+*.mp4
+*.wav
+*.mp3
+*.png
+!docs/assets/*.gif
+!docs/assets/*.png
+tmp/
+cache/
+
+# IaC
+cdk.out/
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
