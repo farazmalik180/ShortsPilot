@@ -18,9 +18,9 @@ Track progress across all phases. Update after each phase and commit with a clea
 - [x] Unit tests for Phase 1 & commit
 
 ## Phase 2: LLM Provider Abstraction & Embedding Deduplication
-- [ ] `tools/llm_provider.py` (Groq/LiteLLM + fallback interface, 429 exponential backoff, throttling, response cache, per-run/per-day token budgets)
-- [ ] `tools/embedding_tools.py` (deterministic local embeddings + cosine similarity near-duplicate blocker)
-- [ ] Unit tests for Phase 2 & commit
+- [x] `tools/llm_provider.py` (Groq/LiteLLM + fallback interface, 429 exponential backoff, throttling, response cache, per-run/per-day token budgets)
+- [x] `tools/embedding_tools.py` (deterministic local embeddings + cosine similarity near-duplicate blocker)
+- [x] Unit tests for Phase 2 & commit
 
 ## Phase 3: Deterministic Research, Sandbox Demo & Video Production Tools
 - [ ] `tools/research_tools.py` (arXiv, GitHub, RSS/HN fetchers with untrusted-data tagging)
