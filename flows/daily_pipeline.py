@@ -24,6 +24,7 @@ from agents.research_agent import run_research_agent
 from agents.script_writer import run_script_writer
 from agents.topic_strategist import run_topic_strategist
 from agents.video_producer import run_video_producer
+from dashboard.export_summary import export_sanitized_summary
 from models.config import Settings, get_settings
 from models.db import (
     ClaimRecord,
@@ -422,6 +423,8 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
                 ),
                 severity="INFO",
             )
+            session.flush()
+            export_sanitized_summary(settings=self.cfg, session=session)
             return cast(PipelineFlowState, self.state)
 
     def _handle_generation_failure(self, session: Session, reason: str) -> None:

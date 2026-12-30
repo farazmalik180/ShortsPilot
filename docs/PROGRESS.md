@@ -43,9 +43,9 @@ Track progress across all phases. Update after each phase and commit with a clea
 - [x] Integration & e2e dry-run pipeline tests & commit
 
 ## Phase 6: Private Control API & Public HF Space Dashboard
-- [ ] `api/app.py` (FastAPI status, buffer, audit log, kill-switch & circuit-breaker reset endpoints with auth)
-- [ ] `dashboard/export_summary.py` & `dashboard/app.py` (sanitized JSON exporter & Streamlit public read-only HF Space)
-- [ ] API & dashboard sanitization tests & commit
+- [x] `api/app.py` (FastAPI status, buffer, audit log, kill-switch & circuit-breaker reset endpoints with auth)
+- [x] `dashboard/export_summary.py` & `dashboard/app.py` (sanitized JSON exporter & Streamlit public read-only HF Space)
+- [x] API & dashboard sanitization tests & commit
 
 ## Phase 7: Infrastructure, Portability & Runbooks
 - [ ] `infra/bootstrap_budget.py` & `infra/teardown.py`
