@@ -1,0 +1,14 @@
+services:
+  shortspilot-arm:
+    image: ghcr.io/your-user/shortspilot:latest
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    platform: linux/arm64
+    env_file:
+      - ../../.env
+    volumes:
+      - ../../data:/app/data
+      - ../../outputs:/app/outputs
+      - ../../secrets:/app/secrets:ro
+    command: ["python", "-m", "flows.daily_pipeline"]

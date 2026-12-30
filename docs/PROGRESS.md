@@ -48,12 +48,12 @@ Track progress across all phases. Update after each phase and commit with a clea
 - [x] API & dashboard sanitization tests & commit
 
 ## Phase 7: Infrastructure, Portability & Runbooks
-- [ ] `infra/bootstrap_budget.py` & `infra/teardown.py`
-- [ ] `infra/stack.py` & `infra/app.py` (AWS CDK in Python, all resources tagged `project=shortspilot`, S3, SSM, ECR, ECS Fargate Spot, EventBridge Scheduler, CloudWatch, Lambda watchdog, SNS)
-- [ ] `infra/watchdog_lambda.py` & `infra/state_sync.py` (S3 sync, nightly backup, restore CLI)
-- [ ] `Dockerfile` (multi-arch `amd64`/`arm64`), `docker-compose.yml`, `infra/oracle/` (compose + systemd), `.github/workflows/scheduled_pipeline.yml`
-- [ ] `docs/MANUAL_STEPS.md`, `docs/RUNBOOK.md`, `docs/MIGRATION.md`, `docs/AGENTS.md`
-- [ ] CDK synthesis & infrastructure unit tests & commit
+- [x] `infra/bootstrap_budget.py` & `infra/teardown.py`
+- [x] `infra/stack.py` & `infra/app.py` (AWS CDK in Python, all resources tagged `project=shortspilot`, S3, SSM, ECR, ECS Fargate Spot, EventBridge Scheduler, CloudWatch, Lambda watchdog, SNS)
+- [x] `infra/watchdog_lambda.py` & `infra/state_sync.py` (S3 sync, nightly backup, restore CLI)
+- [x] `Dockerfile` (multi-arch `amd64`/`arm64`), `docker-compose.yml`, `infra/oracle/` (compose + systemd), `.github/workflows/scheduled_pipeline.yml`
+- [x] `docs/MANUAL_STEPS.md`, `docs/RUNBOOK.md`, `docs/MIGRATION.md`, `docs/AGENTS.md`
+- [x] CDK synthesis & infrastructure unit tests & commit
 
 ## Phase 8: Evaluations, Full Verification, Demo & Showcase
 - [ ] `evals/dataset.json` & `evals/run_evals.py` (regression + adversarial cases -> `evals/report.md`)

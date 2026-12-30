@@ -1,0 +1,13 @@
+[Unit]
+Description=ShortsPilot Daily Autonomous Pipeline
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/shortspilot
+ExecStart=/usr/bin/docker compose -f /opt/shortspilot/infra/oracle/docker-compose.yml run --rm shortspilot-arm
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target
