@@ -12,7 +12,33 @@ import numpy as np
 
 _TOKEN_RE = re.compile(r"[a-z0-9_]+")
 _STOPWORDS = frozenset(
-    {"a", "an", "and", "as", "at", "by", "for", "from", "in", "of", "on", "or", "the", "to", "with"}
+    {
+        "a",
+        "an",
+        "and",
+        "as",
+        "at",
+        "by",
+        "for",
+        "from",
+        "how",
+        "in",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "using",
+        "why",
+        "with",
+        "ai",
+        "agent",
+        "agents",
+        "llm",
+        "llms",
+        "model",
+        "models",
+    }
 )
 
 
@@ -25,7 +51,7 @@ class EmbeddingProvider(Protocol):
 
 
 class HashingEmbeddingProvider:
-    """Deterministic, offline feature-hashing embedder (tokens + char trigrams)."""
+    """Deterministic, offline feature-hashing embedder (tokens + char 4-grams)."""
 
     def __init__(self, dim: int = 512) -> None:
         self.dim = dim
@@ -40,14 +66,14 @@ class HashingEmbeddingProvider:
 
         # Unigrams & bigrams
         for idx, tok in enumerate(tokens):
-            self._add_feature(vec, f"w:{tok}", 2.0)
+            self._add_feature(vec, f"w:{tok}", 2.5)
             if idx + 1 < len(tokens):
-                self._add_feature(vec, f"b:{tok}_{tokens[idx + 1]}", 0.5)
+                self._add_feature(vec, f"b:{tok}_{tokens[idx + 1]}", 0.4)
 
-        # Character 3-grams for morphological robustness
+        # Character 4-grams for morphological robustness without short-syllable collisions
         compact = " ".join(tokens)
-        for i in range(max(0, len(compact) - 2)):
-            self._add_feature(vec, f"c:{compact[i : i + 3]}", 0.4)
+        for i in range(max(0, len(compact) - 3)):
+            self._add_feature(vec, f"c:{compact[i : i + 4]}", 0.12)
 
         norm = float(np.linalg.norm(vec))
         if norm > 0.0:

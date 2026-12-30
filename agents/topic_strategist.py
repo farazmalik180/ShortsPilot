@@ -58,7 +58,9 @@ def run_topic_strategist(
 ) -> tuple[TopicSelection, list[float]]:
     """Select best non-duplicate topic, rotate format, and incorporate Analyst memory."""
     cfg = settings or get_settings()
-    past_topics = session.scalars(select(TopicRecord).order_by(TopicRecord.id.asc())).all()
+    past_topics = session.scalars(
+        select(TopicRecord).where(TopicRecord.selected.is_(True)).order_by(TopicRecord.id.asc())
+    ).all()
     history_pairs = [(t.title, t.embedding_json) for t in past_topics]
 
     memory = session.scalars(
@@ -91,6 +93,7 @@ def run_topic_strategist(
         reverse=True,
     )
 
+    effective_threshold = min(cfg.DEDUP_SIMILARITY_THRESHOLD, 1.0 - cfg.GATE_MIN_ORIGINALITY)
     for cand in ordered_candidates:
         if cand.injection_flagged:
             continue
@@ -105,7 +108,7 @@ def run_topic_strategist(
         sim, closest, passed, vec = check_topic_duplication(
             f"{candidate_title} {clean_summary[:160]}",
             history_pairs,
-            threshold=cfg.DEDUP_SIMILARITY_THRESHOLD,
+            threshold=effective_threshold,
         )
         if passed:
             best_selection = TopicSelection(

@@ -359,6 +359,13 @@ def main() -> None:
                             "global_kill_switch", "streamlit_owner"
                         )
                     st.rerun()
+                if st.button("Reset tripped breakers", icon=":material/restart_alt:"):
+                    with get_session(engine) as session:
+                        cb = CircuitBreakerManager(session)
+                        for b in breakers:
+                            if b["tripped"]:
+                                cb.reset(str(b["name"]), "streamlit_owner")
+                    st.rerun()
             st.dataframe(
                 pd.DataFrame(breakers),
                 hide_index=True,
