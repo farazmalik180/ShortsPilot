@@ -205,3 +205,26 @@ def test_e2e_crewai_flow_dry_run_and_kill_switch(tmp_path: Path) -> None:
     halted_flow.kickoff()
     assert "global_kill_switch" in halted_flow.state.blocked_reason
     assert halted_flow.state.publish is None
+
+
+def test_custom_topic_prompt_shapes_selection(tmp_path: Path) -> None:
+    db_url = f"sqlite:///{tmp_path / 'prompt.db'}"
+    s = Settings(
+        DATABASE_URL=db_url,
+        OUTPUT_DIR=tmp_path / "outputs",
+        CACHE_DIR=tmp_path / "cache",
+        SANITIZED_SUMMARY_PATH=tmp_path / "summary.json",
+        MODE=RunMode.DRY_RUN,
+        VIDEO_FPS=15,
+        GROQ_API_KEY=None,
+    )
+    s.ensure_directories()
+    flow = ShortsPilotFlow(
+        settings=s,
+        allow_network=False,
+        topic_prompt="Sandboxed Python tool execution",
+    )
+    flow.kickoff()
+    assert flow.state.topic is not None
+    assert "Sandboxed Python tool execution" in flow.state.topic.chosen_title
+    assert flow.state.gate is not None and flow.state.gate.passed is True

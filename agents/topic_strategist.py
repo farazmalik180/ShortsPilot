@@ -54,6 +54,7 @@ def run_topic_strategist(
     research: ResearchOutput,
     session: Session,
     settings: Settings | None = None,
+    topic_prompt: str = "",
 ) -> tuple[TopicSelection, list[float]]:
     """Select best non-duplicate topic, rotate format, and incorporate Analyst memory."""
     cfg = settings or get_settings()
@@ -81,21 +82,34 @@ def run_topic_strategist(
 
     best_selection: TopicSelection | None = None
     best_vec: list[float] = []
+    prompt_terms = {w.lower() for w in re.findall(r"[a-z0-9]{3,}", topic_prompt)}
 
-    for cand in research.candidates:
+    # Rank candidates by overlap with optional topic_prompt while preserving source order
+    ordered_candidates = sorted(
+        research.candidates,
+        key=lambda c: sum(1 for t in prompt_terms if t in f"{c.title} {c.summary}".lower()),
+        reverse=True,
+    )
+
+    for cand in ordered_candidates:
         if cand.injection_flagged:
             continue
         clean_summary = _strip_untrusted_tags(cand.summary)
         if any(avoid.lower() in cand.title.lower() for avoid in avoid_topics if avoid):
             continue
+        candidate_title = (
+            f"{topic_prompt.strip()[:90]} — {cand.title[:65]}"
+            if topic_prompt.strip()
+            else cand.title[:160]
+        )
         sim, closest, passed, vec = check_topic_duplication(
-            f"{cand.title} {clean_summary[:160]}",
+            f"{candidate_title} {clean_summary[:160]}",
             history_pairs,
             threshold=cfg.DEDUP_SIMILARITY_THRESHOLD,
         )
         if passed:
             best_selection = TopicSelection(
-                chosen_title=cand.title[:160],
+                chosen_title=candidate_title[:160],
                 chosen_format=next_format,
                 angle=f"{next_format.value.replace('_', ' ').title()}: {clean_summary[:260]}",
                 source_urls=[str(cand.source_url)],

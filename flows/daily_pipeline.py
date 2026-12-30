@@ -59,6 +59,7 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
     _allow_network: bool = PrivateAttr(default=True)
     _youtube_client: YouTubeClient | None = PrivateAttr(default=None)
     _buffer_only: bool = PrivateAttr(default=False)
+    _topic_prompt: str = PrivateAttr(default="")
     _llm_provider: LiteLLMProvider | None = PrivateAttr(default=None)
 
     def __init__(
@@ -69,6 +70,7 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
         allow_network: bool = True,
         youtube_client: YouTubeClient | None = None,
         buffer_only: bool = False,
+        topic_prompt: str = "",
     ) -> None:
         super().__init__()
         self._cfg = settings or get_settings()
@@ -76,6 +78,7 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
         self._allow_network = allow_network
         self._youtube_client = youtube_client
         self._buffer_only = buffer_only
+        self._topic_prompt = topic_prompt
         self._llm_provider = None
 
     @property
@@ -189,7 +192,9 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
             )
 
             # 2. Topic Strategist
-            topic, vec = run_topic_strategist(research, session, self.cfg)
+            topic, vec = run_topic_strategist(
+                research, session, self.cfg, topic_prompt=self._topic_prompt
+            )
             self.state.topic = topic
             session.add(
                 TopicRecord(
@@ -507,12 +512,14 @@ def run_daily_pipeline(
     settings: Settings | None = None,
     allow_network: bool = True,
     buffer_only: bool = False,
+    topic_prompt: str = "",
 ) -> PipelineFlowState:
     """Convenience entrypoint executing the full CrewAI ShortsPilotFlow."""
     flow = ShortsPilotFlow(
         settings=settings,
         allow_network=allow_network,
         buffer_only=buffer_only,
+        topic_prompt=topic_prompt,
     )
     flow.kickoff()
     return cast(PipelineFlowState, flow.state)
@@ -522,9 +529,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run ShortsPilot autonomous daily pipeline")
     parser.add_argument("--offline", action="store_true", help="Disable live web fetchers")
     parser.add_argument("--buffer-only", action="store_true", help="Generate into buffer only")
+    parser.add_argument("--prompt", default="", help="Optional custom topic prompt")
     args = parser.parse_args()
 
-    state = run_daily_pipeline(allow_network=not args.offline, buffer_only=args.buffer_only)
+    state = run_daily_pipeline(
+        allow_network=not args.offline,
+        buffer_only=args.buffer_only,
+        topic_prompt=args.prompt,
+    )
     print(state.model_dump_json(indent=2))
 
 
