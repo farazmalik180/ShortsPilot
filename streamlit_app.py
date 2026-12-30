@@ -13,7 +13,7 @@ import streamlit as st
 from dashboard.export_summary import build_sanitized_summary
 from models.config import RunMode, Settings
 from models.db import create_db_engine, get_session, init_db
-from models.schemas import CaptionCue, PipelineFlowState
+from models.schemas import PipelineFlowState
 from tools.safety import CircuitBreakerManager
 
 st.set_page_config(
@@ -57,25 +57,6 @@ def _hydrate_secrets() -> tuple[Path, Path]:
     return runtime_root, token_path
 
 
-def _cues_to_vtt(cues: list[CaptionCue]) -> str:
-    """Convert CaptionCue timestamps into WebVTT subtitles for accessible st.video playback."""
-    lines = ["WEBVTT", ""]
-    for cue in cues:
-        lines.append(f"{_fmt_vtt(cue.start_sec)} --> {_fmt_vtt(cue.end_sec)}")
-        lines.append(cue.text)
-        lines.append("")
-    return "\n".join(lines)
-
-
-def _fmt_vtt(sec: float) -> str:
-    total_ms = int(round(max(0.0, sec) * 1000))
-    ms = total_ms % 1000
-    s = (total_ms // 1000) % 60
-    m = (total_ms // 60_000) % 60
-    h = total_ms // 3_600_000
-    return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
-
-
 def _build_settings(runtime_root: Path, token_path: Path, mode_str: str) -> Settings:
     db_file = runtime_root / "shortspilot.db"
     settings = Settings(
@@ -85,6 +66,8 @@ def _build_settings(runtime_root: Path, token_path: Path, mode_str: str) -> Sett
         CACHE_DIR=runtime_root / "cache",
         SANITIZED_SUMMARY_PATH=runtime_root / "summary.json",
         YOUTUBE_TOKEN_PATH=token_path,
+        TTS_PROVIDER="piper",
+        STT_PROVIDER="fallback",
     )
     settings.ensure_directories()
     return settings
@@ -144,8 +127,8 @@ def _render_run_result(state: PipelineFlowState) -> None:
     with left:
         if state.video and Path(state.video.video_path).exists():
             mp4_bytes = Path(state.video.video_path).read_bytes()
-            vtt_text = _cues_to_vtt(state.video.caption_cues) if state.video.caption_cues else None
-            st.video(mp4_bytes, subtitles=vtt_text)
+            # Captions are burned directly into the 9:16 MP4; avoid overlaying duplicate VTT
+            st.video(mp4_bytes)
             st.download_button(
                 "Download rendered MP4",
                 data=mp4_bytes,
@@ -156,8 +139,12 @@ def _render_run_result(state: PipelineFlowState) -> None:
             )
             st.caption(
                 f"{state.video.width}x{state.video.height} | "
-                f"{state.video.duration_sec:.1f}s | {state.video.integrated_lufs} LUFS"
+                f"{state.video.duration_sec:.1f}s | {state.video.integrated_lufs} LUFS | "
+                f"TTS: {state.video.tts_backend}"
             )
+            if state.script:
+                with st.expander("Full narration transcript"):
+                    st.write(state.script.full_narration)
         else:
             st.info("No video artifact rendered for this run.")
 

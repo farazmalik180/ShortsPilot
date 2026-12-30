@@ -67,9 +67,18 @@ def run_script_writer(
     first_metric_key = metric_items[0][0] if metric_items else "exit_code"
     first_metric_val = metric_items[0][1] if metric_items else demo.exit_code
 
+    chart_labels = [str(k) for k, v in demo.metrics.items() if isinstance(v, (int, float))][:4]
+    chart_values = [float(v) for _, v in demo.metrics.items() if isinstance(v, (int, float))][:4]
+    default_chart: dict[str, list[str] | list[float] | str] = (
+        {"title": "Verified Sandbox Metrics", "labels": chart_labels, "values": chart_values}
+        if chart_labels
+        else {}
+    )
+
     if llm_provider is not None:
         prompt = (
-            f"Write a 35-50 second YouTube Short script about: {topic.chosen_title}\n"
+            f"Write an 85-120 word (~32-48 second spoken) YouTube Short script about: "
+            f"{topic.chosen_title}\n"
             f"Format: {topic.chosen_format.value}\n"
             f"Verified source URL: {primary_url}\n"
             f"Verified source fact: {clean_fact[:250]}\n"
@@ -88,6 +97,8 @@ def run_script_writer(
                 ScriptDraft,
             )
             if draft is not None:
+                if not draft.chart_spec and default_chart:
+                    draft.chart_spec = default_chart
                 return draft, tokens, cost
         except Exception as exc:  # noqa: BLE001
             structlog.get_logger(__name__).warning("script_llm_fallback", error=type(exc).__name__)

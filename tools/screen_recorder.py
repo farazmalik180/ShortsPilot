@@ -97,9 +97,9 @@ def render_demo_screen_recording(
             draw = ImageDraw.Draw(img)
 
             # Top sandbox banner
-            draw.rounded_rectangle([40, 180, width - 40, 260], radius=16, fill=(24, 34, 56))
+            draw.rounded_rectangle([40, 175, width - 40, 245], radius=16, fill=(24, 34, 56))
             draw.text(
-                (70, 205),
+                (70, 194),
                 f"LIVE SANDBOX: {demo.demo_name[:34]}",
                 fill=(125, 211, 252),
                 font=font_title,
@@ -107,26 +107,28 @@ def render_demo_screen_recording(
 
             # Code editor window
             draw.rounded_rectangle(
-                [40, 290, width - 40, 860],
+                [40, 265, width - 40, 725],
                 radius=20,
                 fill=(17, 24, 39),
                 outline=(51, 65, 85),
                 width=2,
             )
-            draw.ellipse([70, 315, 88, 333], fill=(239, 68, 68))
-            draw.ellipse([100, 315, 118, 333], fill=(245, 158, 11))
-            draw.ellipse([130, 315, 148, 333], fill=(34, 197, 94))
-            draw.text((170, 312), "demo_script.py", fill=(148, 163, 184), font=font_badge)
+            draw.ellipse([70, 290, 88, 308], fill=(239, 68, 68))
+            draw.ellipse([100, 290, 118, 308], fill=(245, 158, 11))
+            draw.ellipse([130, 290, 148, 308], fill=(34, 197, 94))
+            draw.text((170, 287), "demo_script.py", fill=(148, 163, 184), font=font_badge)
 
-            visible_code = max(1, int(len(code_lines) * min(1.0, progress * 2.2)))
-            y = 365
+            visible_code = max(1, int(len(code_lines) * min(1.0, progress * 2.5)))
+            y = 335
             for line in code_lines[:visible_code]:
+                if y > 690:
+                    break
                 draw.text((70, y), line, fill=(226, 232, 240), font=font_body)
-                y += 28
+                y += 27
 
-            # Terminal output window (revealed progressively from real stdout)
+            # Terminal output window (non-overlapping above chart zone at y=1150)
             draw.rounded_rectangle(
-                [40, 890, width - 40, 1480],
+                [40, 745, width - 40, 1125],
                 radius=20,
                 fill=(9, 13, 22),
                 outline=(34, 197, 94) if demo.verified else (239, 68, 68),
@@ -138,21 +140,23 @@ def render_demo_screen_recording(
                 else f"EXIT {demo.exit_code}"
             )
             draw.text(
-                (70, 915),
+                (70, 770),
                 f"$ python demo_script.py   [{status_text}]",
                 fill=(74, 222, 128),
                 font=font_badge,
             )
 
-            out_progress = max(0.0, (progress - 0.25) / 0.75)
+            out_progress = max(0.0, (progress - 0.15) / 0.85)
             visible_out = max(1, int(len(stdout_lines) * min(1.0, out_progress)))
-            y = 965
+            y = 815
             for line in stdout_lines[:visible_out]:
+                if y > 1085:
+                    break
                 draw.text((70, y), line, fill=(167, 243, 208), font=font_body)
-                y += 29
+                y += 28
 
             if frame_idx % 8 < 4:
-                draw.rectangle([70, min(y + 4, 1445), 86, min(y + 26, 1465)], fill=(74, 222, 128))
+                draw.rectangle([70, min(y + 4, 1090), 86, min(y + 24, 1110)], fill=(74, 222, 128))
 
             proc.stdin.write(img.tobytes())
     finally:

@@ -177,6 +177,8 @@ def test_e2e_crewai_flow_dry_run_and_kill_switch(tmp_path: Path) -> None:
         SANITIZED_SUMMARY_PATH=tmp_path / "summary.json",
         MODE=RunMode.DRY_RUN,
         VIDEO_FPS=15,
+        TTS_PROVIDER="fallback",
+        STT_PROVIDER="fallback",
         GROQ_API_KEY=None,
     )
     s.ensure_directories()
@@ -216,6 +218,8 @@ def test_custom_topic_prompt_shapes_selection(tmp_path: Path) -> None:
         SANITIZED_SUMMARY_PATH=tmp_path / "summary.json",
         MODE=RunMode.DRY_RUN,
         VIDEO_FPS=15,
+        TTS_PROVIDER="fallback",
+        STT_PROVIDER="fallback",
         GROQ_API_KEY=None,
     )
     s.ensure_directories()

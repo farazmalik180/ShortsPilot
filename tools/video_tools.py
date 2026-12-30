@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import tempfile
+import textwrap
 from pathlib import Path
 
 import imageio_ffmpeg
@@ -77,17 +78,26 @@ def generate_metric_chart(
     return output_png
 
 
-def _save_caption_png(text: str, out_png: Path, width: int = 1000, height: int = 150) -> Path:
+def _save_caption_png(text: str, out_png: Path, width: int = 1000, height: int = 190) -> Path:
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    font = _load_sans_font(44)
-    draw.rounded_rectangle([10, 10, width - 10, height - 10], radius=24, fill=(15, 23, 42, 225))
-    bbox = draw.textbbox((0, 0), text, font=font)
+    font = _load_sans_font(40)
+    draw.rounded_rectangle(
+        [8, 8, width - 8, height - 8],
+        radius=24,
+        fill=(15, 23, 42, 232),
+        outline=(56, 189, 248, 160),
+        width=2,
+    )
+    wrapped = "\n".join(textwrap.wrap(text.strip(), width=28)[:2])
+    bbox = draw.multiline_textbbox((0, 0), wrapped, font=font, spacing=10, align="center")
     tw = bbox[2] - bbox[0]
     th = bbox[3] - bbox[1]
-    tx = max(24, (width - tw) // 2)
-    ty = max(20, (height - th) // 2 - 4)
-    draw.text((tx, ty), text, fill=(255, 255, 255, 255), font=font)
+    tx = max(24, (width - tw) // 2 - bbox[0])
+    ty = max(16, (height - th) // 2 - bbox[1])
+    draw.multiline_text(
+        (tx, ty), wrapped, fill=(255, 255, 255, 255), font=font, spacing=10, align="center"
+    )
     img.save(out_png)
     return out_png
 
@@ -247,21 +257,22 @@ def assemble_short_video(
             next_label = f"v{input_idx}"
             filter_parts.append(
                 f"[{input_idx}:v]scale={cfg.VIDEO_WIDTH - 80}:-1[chart];"
-                f"[{prev_label}][chart]overlay=40:1020:enable='between(t,{chart_start:.3f},{chart_end:.3f})'[{next_label}]"
+                f"[{prev_label}][chart]overlay=40:1150:"
+                f"enable='between(t,{chart_start:.3f},{chart_end:.3f})'[{next_label}]"
             )
             prev_label = next_label
             input_idx += 1
 
         for idx, cue in enumerate(caption_cues):
             cap_png = _save_caption_png(
-                cue.text, ov_path / f"cap_{idx}.png", width=cfg.VIDEO_WIDTH - 80, height=150
+                cue.text, ov_path / f"cap_{idx}.png", width=cfg.VIDEO_WIDTH - 80, height=190
             )
             inputs.extend(["-i", str(cap_png)])
             next_label = f"v{input_idx}"
             s_t = min(cue.start_sec, max(0.0, duration - 0.1))
             e_t = min(cue.end_sec, duration)
             filter_parts.append(
-                f"[{prev_label}][{input_idx}:v]overlay=40:{cfg.VIDEO_HEIGHT - 300}:"
+                f"[{prev_label}][{input_idx}:v]overlay=40:{cfg.VIDEO_HEIGHT - 330}:"
                 f"enable='between(t,{s_t:.3f},{e_t:.3f})'[{next_label}]"
             )
             prev_label = next_label

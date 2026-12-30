@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import math
-import shutil
-import subprocess
 import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 import numpy as np
+import structlog
 
 from models.config import Settings, get_settings
+
+logger = structlog.get_logger(__name__)
+
+_DEFAULT_PIPER_REPO = "rhasspy/piper-voices"
+_DEFAULT_PIPER_MODEL = "en/en_US/lessac/medium/en_US-lessac-medium.onnx"
+_DEFAULT_PIPER_CONFIG = "en/en_US/lessac/medium/en_US-lessac-medium.onnx.json"
 
 
 @dataclass
@@ -33,39 +38,62 @@ class TTSProvider(Protocol):
 
 
 class PiperTTSProvider:
-    """Open-source Piper TTS CLI/library provider."""
+    """Open-source Piper TTS Python library provider with auto-cached voice model."""
 
-    def __init__(self, model_path: str) -> None:
+    def __init__(self, model_path: str = "", cache_dir: Path | None = None) -> None:
         self.model_path = model_path
+        self.cache_dir = cache_dir or Path("./data/cache/piper")
+
+    def _resolve_model(self) -> Path | None:
+        if self.model_path and Path(self.model_path).exists():
+            return Path(self.model_path)
+        local_model = self.cache_dir / _DEFAULT_PIPER_MODEL
+        local_cfg = self.cache_dir / _DEFAULT_PIPER_CONFIG
+        if local_model.exists() and local_cfg.exists():
+            return local_model
+        try:
+            from huggingface_hub import hf_hub_download
+
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
+            downloaded_onnx = hf_hub_download(
+                repo_id=_DEFAULT_PIPER_REPO,
+                filename=_DEFAULT_PIPER_MODEL,
+                local_dir=str(self.cache_dir),
+            )
+            hf_hub_download(
+                repo_id=_DEFAULT_PIPER_REPO,
+                filename=_DEFAULT_PIPER_CONFIG,
+                local_dir=str(self.cache_dir),
+            )
+            return Path(downloaded_onnx)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("piper_model_download_failed", error=type(exc).__name__)
+            return None
 
     def is_available(self) -> bool:
-        return (
-            bool(self.model_path)
-            and Path(self.model_path).exists()
-            and shutil.which("piper") is not None
-        )
+        try:
+            from piper_tts import PiperVoice  # noqa: F401
+        except ImportError:
+            return False
+        return self._resolve_model() is not None
 
     def synthesize(self, text: str, output_wav: Path) -> TTSResult:
-        if not self.is_available():
-            raise RuntimeError("Piper binary or voice model not available")
+        from piper_tts import PiperVoice
+
+        model_file = self._resolve_model()
+        if model_file is None:
+            raise RuntimeError("Piper voice model not available")
         output_wav.parent.mkdir(parents=True, exist_ok=True)
-        proc = subprocess.run(
-            ["piper", "--model", self.model_path, "--output_file", str(output_wav)],
-            input=text,
-            text=True,
-            capture_output=True,
-            timeout=60,
-            check=False,
-        )
-        if proc.returncode != 0 or not output_wav.exists():
-            raise RuntimeError(f"Piper TTS failed: {proc.stderr[:300]}")
+        voice = PiperVoice.load(str(model_file))
+        with wave.open(str(output_wav), "wb") as wf:
+            voice.synthesize_wav(text, wf)
         with wave.open(str(output_wav), "rb") as wf:
             duration = wf.getnframes() / float(wf.getframerate())
         return TTSResult(audio_path=output_wav, duration_sec=round(duration, 3), backend="piper")
 
 
 class FallbackSpeechProvider:
-    """Deterministic offline speech-cadence WAV generator for CI/dev without Piper ONNX models."""
+    """Deterministic offline speech-cadence WAV generator for CI/dev without network or Piper."""
 
     def __init__(self, sample_rate: int = 22050, words_per_minute: float = 150.0) -> None:
         self.sample_rate = sample_rate
@@ -77,7 +105,6 @@ class FallbackSpeechProvider:
         duration = max(25.0, min(56.0, (len(words) / self.words_per_minute) * 60.0))
         total_samples = int(duration * self.sample_rate)
 
-        # Vectorized gentle speech-cadence WAV synthesis (<50ms for 30s audio)
         t = np.arange(total_samples, dtype=np.float64) / self.sample_rate
         word_samples = max(1, total_samples // max(1, len(words)))
         word_pos = (np.arange(total_samples) % word_samples) / float(word_samples)
@@ -104,10 +131,13 @@ class FallbackSpeechProvider:
 
 
 def get_tts_provider(settings: Settings | None = None) -> TTSProvider:
-    """Return configured TTS provider, falling back cleanly if Piper assets are absent."""
+    """Return configured TTS provider, falling back cleanly if Piper cannot load."""
     cfg = settings or get_settings()
     if cfg.TTS_PROVIDER == "piper":
-        piper = PiperTTSProvider(cfg.PIPER_MODEL_PATH)
+        piper = PiperTTSProvider(
+            model_path=cfg.PIPER_MODEL_PATH,
+            cache_dir=cfg.CACHE_DIR / "piper",
+        )
         if piper.is_available():
             return piper
     return FallbackSpeechProvider()
