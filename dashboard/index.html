@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ShortsPilot — Public Read-Only Telemetry</title>
+  <style>
+    :root { --bg: #0b0f19; --card: #111827; --border: #1f2937; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --ok: #22c55e; --bad: #ef4444; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding: 2rem; }
+    .wrap { max-width: 1100px; margin: 0 auto; }
+    .badge { display: inline-block; background: #1e293b; color: var(--accent); padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.8rem; border: 1px solid #334155; }
+    .notice { background: #0f172a; border: 1px solid #1e3a8a; border-radius: 10px; padding: 0.9rem 1.1rem; margin: 1rem 0 1.5rem; color: #cbd5e1; font-size: 0.9rem; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 1rem 1.2rem; }
+    .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .val { font-size: 1.75rem; font-weight: 700; margin-top: 0.35rem; }
+    table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 12px; overflow: hidden; border: 1px solid var(--border); }
+    th, td { text-align: left; padding: 0.75rem 0.9rem; border-bottom: 1px solid var(--border); font-size: 0.88rem; }
+    th { color: var(--muted); background: #0f172a; font-weight: 600; }
+    .pass { color: var(--ok); font-weight: 600; }
+    .fail { color: var(--bad); font-weight: 600; }
+    a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>ShortsPilot — Autonomous AI-Agents YouTube Shorts</h1>
+    <div id="meta" class="badge">Loading telemetry...</div>
+    <div class="notice">
+      Public read-only view. Reads exclusively from sanitized <code>summary.json</code>; exposes zero credentials, OAuth tokens, local paths, or administrative controls.
+    </div>
+    <div class="grid" id="kpis"></div>
+    <h2>Run History &amp; Compliance Gate Scores</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Date</th><th>Mode</th><th>Topic</th><th>Format</th><th>Gate</th><th>Orig</th><th>Acc</th><th>Risk</th><th>Tech</th><th>Link</th>
+        </tr>
+      </thead>
+      <tbody id="runs-body"></tbody>
+    </table>
+  </div>
+  <script>
+    async function load() {
+      const resp = await fetch("./summary.json", { cache: "no-store" });
+      const data = await resp.json();
+      const s = data.stats || {};
+      document.getElementById("meta").textContent =
+        `Mode: ${data.mode} | Schedule: ${data.publish_time} ${data.timezone} | Updated: ${data.generated_at}`;
+      const kpis = [
+        ["Total Runs", s.total_runs ?? 0],
+        ["Gate Pass Rate", `${Math.round((s.gate_pass_rate ?? 0) * 100)}%`],
+        ["Buffer Depth", s.buffer_depth ?? 0],
+        ["Avg Accuracy", (s.avg_accuracy ?? 0).toFixed(2)],
+        ["Published Live", s.published_live_count ?? 0],
+      ];
+      document.getElementById("kpis").innerHTML = kpis
+        .map(([k, v]) => `<div class="card"><div class="label">${k}</div><div class="val">${v}</div></div>`)
+        .join("");
+      const runs = data.runs || [];
+      document.getElementById("runs-body").innerHTML = runs.length
+        ? runs.map((r) => `<tr>
+            <td>${r.run_date}</td>
+            <td>${r.mode}</td>
+            <td>${r.topic}</td>
+            <td>${r.format}</td>
+            <td class="${r.gate_passed ? "pass" : "fail"}">${r.gate_passed ? "PASS" : "BLOCK"}</td>
+            <td>${Number(r.originality).toFixed(2)}</td>
+            <td>${Number(r.accuracy).toFixed(2)}</td>
+            <td>${Number(r.policy_risk).toFixed(2)}</td>
+            <td>${Number(r.tech_score).toFixed(2)}</td>
+            <td>${r.youtube_url ? `<a href="${r.youtube_url}" target="_blank" rel="noopener">Watch</a>` : "-"}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="10">No runs recorded yet.</td></tr>`;
+    }
+    load();
+  </script>
+</body>
+</html>

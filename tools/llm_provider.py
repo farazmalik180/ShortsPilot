@@ -319,7 +319,5 @@ def build_crewai_llm(settings: Settings | None = None, fast: bool = False) -> An
 
     cfg = settings or get_settings()
     model_name = cfg.LLM_FAST_MODEL if fast else cfg.LLM_MODEL
-    api_key = (
-        cfg.GROQ_API_KEY.get_secret_value() if cfg.GROQ_API_KEY else "dry-run-placeholder-key"
-    )
+    api_key = cfg.GROQ_API_KEY.get_secret_value() if cfg.GROQ_API_KEY else "dry-run-placeholder-key"
     return LLM(model=model_name, api_key=api_key, temperature=0.2)

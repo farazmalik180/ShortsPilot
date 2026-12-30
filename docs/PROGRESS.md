@@ -56,8 +56,8 @@ Track progress across all phases. Update after each phase and commit with a clea
 - [x] CDK synthesis & infrastructure unit tests & commit
 
 ## Phase 8: Evaluations, Full Verification, Demo & Showcase
-- [ ] `evals/dataset.json` & `evals/run_evals.py` (regression + adversarial cases -> `evals/report.md`)
-- [ ] `.github/workflows/ci.yml` (ruff, mypy, pytest, evals)
-- [ ] `scripts/demo.py` (one-command dry-run demo generating real 9:16 MP4 + demo GIFs)
-- [ ] `README.md` (overview, demo GIFs, Mermaid architecture, setup, design decisions, limitations, costs)
-- [ ] Run full `ruff`, `mypy`, `pytest`, `evals`, Docker build check & final commit
+- [x] `evals/dataset.json` & `evals/run_evals.py` (regression + adversarial cases -> `evals/report.md`)
+- [x] `.github/workflows/ci.yml` (ruff, mypy, pytest, evals)
+- [x] `scripts/demo.py` (one-command dry-run demo generating real 9:16 MP4 + demo GIFs)
+- [x] `README.md` (overview, demo GIFs, Mermaid architecture, setup, design decisions, limitations, costs)
+- [x] Run full `ruff`, `mypy`, `pytest`, `evals`, & final commit

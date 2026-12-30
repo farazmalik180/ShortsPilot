@@ -1,0 +1,35 @@
+{
+  "project": "ShortsPilot",
+  "generated_at": "2026-12-30T12:53:17.930823+00:00",
+  "timezone": "Asia/Karachi",
+  "publish_time": "19:00",
+  "mode": "dry_run",
+  "stats": {
+    "total_runs": 1,
+    "gate_pass_rate": 1.0,
+    "buffer_depth": 0,
+    "published_live_count": 0,
+    "avg_originality": 1.0,
+    "avg_accuracy": 1.0,
+    "avg_tech_score": 1.0
+  },
+  "format_counts": {
+    "live_demo": 1
+  },
+  "runs": [
+    {
+      "run_date": "2026-12-30",
+      "mode": "dry_run",
+      "status": "completed",
+      "topic": "CrewAI Flows Event-Driven Orchestration for Reliable Multi-Agent Pipelines",
+      "format": "live_demo",
+      "gate_passed": true,
+      "originality": 1.0,
+      "accuracy": 1.0,
+      "policy_risk": 0.0,
+      "tech_score": 1.0,
+      "youtube_url": "",
+      "views": 0
+    }
+  ]
+}
