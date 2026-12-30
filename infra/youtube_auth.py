@@ -30,13 +30,15 @@ def run_oauth_flow(
 
     print(
         "[IMPORTANT] Ensure your Google Cloud OAuth Consent Screen publishing status is set to "
-        "'In production' BEFORE authorizing, otherwise refresh tokens expire after 7 days!"
+        "'In production' BEFORE authorizing, otherwise refresh tokens expire after 7 days!",
+        flush=True,
     )
 
     flow = InstalledAppFlow.from_client_secrets_file(str(client_secrets_path), YOUTUBE_SCOPES)
     creds = flow.run_local_server(
         port=0,
         open_browser=open_browser,
+        authorization_prompt_message="Open this URL in your browser to authorize:\n{url}\n",
         access_type="offline",
         prompt="consent",
     )
