@@ -174,6 +174,7 @@ def test_e2e_crewai_flow_dry_run_and_kill_switch(tmp_path: Path) -> None:
         DATABASE_URL=db_url,
         OUTPUT_DIR=tmp_path / "outputs",
         CACHE_DIR=tmp_path / "cache",
+        SANITIZED_SUMMARY_PATH=tmp_path / "summary.json",
         MODE=RunMode.DRY_RUN,
         VIDEO_FPS=15,
         GROQ_API_KEY=None,
