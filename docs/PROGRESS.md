@@ -33,9 +33,9 @@ Track progress across all phases. Update after each phase and commit with a clea
 - [x] Unit & integration tests for Phase 3 & commit
 
 ## Phase 4: YouTube Data API v3 Client & Headless Auth
-- [ ] `tools/youtube_client.py` (resumable upload, `privacyStatus="private"`, `publishAt`, `containsSyntheticMedia`, `selfDeclaredMadeForKids`, reconciliation, quota tracking, token expiry detection)
-- [ ] `infra/youtube_auth.py` (local headless OAuth flow helper + SSM upload)
-- [ ] Unit tests with mocked YouTube client & commit
+- [x] `tools/youtube_client.py` (resumable upload, `privacyStatus="private"`, `publishAt`, `containsSyntheticMedia`, `selfDeclaredMadeForKids`, reconciliation, quota tracking, token expiry detection)
+- [x] `infra/youtube_auth.py` (local headless OAuth flow helper + SSM upload)
+- [x] Unit tests with mocked YouTube client & commit
 
 ## Phase 5: CrewAI Agents & Flow Orchestration
 - [ ] Implement all 10 agents in `agents/` (role, goal, backstory, tools, Pydantic outputs)
