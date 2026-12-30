@@ -43,9 +43,9 @@ class Settings(BaseSettings):
 
     # LLM provider (Groq free tier default via LiteLLM)
     LLM_PROVIDER: str = "groq"
-    LLM_MODEL: str = "groq/llama-3.3-70b-versatile"
-    LLM_FAST_MODEL: str = "groq/llama-3.1-8b-instant"
-    LLM_FALLBACK_MODEL: str = ""
+    LLM_MODEL: str = "groq/openai/gpt-oss-120b"
+    LLM_FAST_MODEL: str = "groq/openai/gpt-oss-20b"
+    LLM_FALLBACK_MODEL: str = "groq/qwen/qwen3.8-27b"
     GROQ_API_KEY: SecretStr | None = None
     LLM_MAX_TOKENS_PER_RUN: int = Field(default=60_000, ge=1000)
     LLM_MAX_TOKENS_PER_DAY: int = Field(default=180_000, ge=1000)
