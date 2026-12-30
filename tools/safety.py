@@ -91,9 +91,7 @@ class CircuitBreakerManager:
         self._ensure_seeded()
 
     def _ensure_seeded(self) -> None:
-        existing = {
-            row.name for row in self.session.scalars(select(CircuitBreakerRecord)).all()
-        }
+        existing = {row.name for row in self.session.scalars(select(CircuitBreakerRecord)).all()}
         for name in BREAKER_NAMES:
             if name not in existing:
                 self.session.add(CircuitBreakerRecord(name=name, tripped=False, reason=""))

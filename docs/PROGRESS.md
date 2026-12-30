@@ -23,14 +23,14 @@ Track progress across all phases. Update after each phase and commit with a clea
 - [x] Unit tests for Phase 2 & commit
 
 ## Phase 3: Deterministic Research, Sandbox Demo & Video Production Tools
-- [ ] `tools/research_tools.py` (arXiv, GitHub, RSS/HN fetchers with untrusted-data tagging)
-- [ ] `tools/sandbox_runner.py` (restricted subprocess / Docker sandbox, no secrets, allowlisted network, timeout)
-- [ ] `tools/screen_recorder.py` (real demo execution -> vertical 9:16 terminal/code capture)
-- [ ] `tools/tts_provider.py` (swappable Piper TTS + offline deterministic fallback)
-- [ ] `tools/stt_provider.py` (free STT caption timing + forced-alignment fallback)
-- [ ] `tools/media_gen.py` (optional interface, off by default)
-- [ ] `tools/video_tools.py` (FFmpeg + MoviePy 9:16 compositor, burned-in captions, programmatic charts/diagrams, LUFS normalization & ffprobe tech check)
-- [ ] Unit & integration tests for Phase 3 & commit
+- [x] `tools/research_tools.py` (arXiv, GitHub, RSS/HN fetchers with untrusted-data tagging)
+- [x] `tools/sandbox_runner.py` (restricted subprocess / Docker sandbox, no secrets, allowlisted network, timeout)
+- [x] `tools/screen_recorder.py` (real demo execution -> vertical 9:16 terminal/code capture)
+- [x] `tools/tts_provider.py` (swappable Piper TTS + offline deterministic fallback)
+- [x] `tools/stt_provider.py` (free STT caption timing + forced-alignment fallback)
+- [x] `tools/media_gen.py` (optional interface, off by default)
+- [x] `tools/video_tools.py` (FFmpeg + MoviePy 9:16 compositor, burned-in captions, programmatic charts/diagrams, LUFS normalization & ffprobe tech check)
+- [x] Unit & integration tests for Phase 3 & commit
 
 ## Phase 4: YouTube Data API v3 Client & Headless Auth
 - [ ] `tools/youtube_client.py` (resumable upload, `privacyStatus="private"`, `publishAt`, `containsSyntheticMedia`, `selfDeclaredMadeForKids`, reconciliation, quota tracking, token expiry detection)
