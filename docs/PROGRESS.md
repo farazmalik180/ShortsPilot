@@ -10,12 +10,12 @@ Track progress across all phases. Update after each phase and commit with a clea
 - [x] Verify `uv` / Python environment & commit Phase 0
 
 ## Phase 1: Core Models, Persistence & Safety Foundations
-- [ ] `models/config.py` (Pydantic Settings: timezone, times, mode, thresholds, budgets, LLM/YouTube/alert config)
-- [ ] `models/schemas.py` (Pydantic schemas for all 10 agents, flow state, gate results, alerts)
-- [ ] `models/db.py` (SQLAlchemy ORM + SQLite session + schema init)
-- [ ] `tools/safety.py` (prompt-injection sanitizer, circuit breakers, kill switch, audit logger, buffer manager)
-- [ ] `tools/alerts.py` (email + Telegram alerter + dead-man checks)
-- [ ] Unit tests for Phase 1 & commit
+- [x] `models/config.py` (Pydantic Settings: timezone, times, mode, thresholds, budgets, LLM/YouTube/alert config)
+- [x] `models/schemas.py` (Pydantic schemas for all 10 agents, flow state, gate results, alerts)
+- [x] `models/db.py` (SQLAlchemy ORM + SQLite session + schema init)
+- [x] `tools/safety.py` (prompt-injection sanitizer, circuit breakers, kill switch, audit logger, buffer manager)
+- [x] `tools/alerts.py` (email + Telegram alerter + dead-man checks)
+- [x] Unit tests for Phase 1 & commit
 
 ## Phase 2: LLM Provider Abstraction & Embedding Deduplication
 - [ ] `tools/llm_provider.py` (Groq/LiteLLM + fallback interface, 429 exponential backoff, throttling, response cache, per-run/per-day token budgets)
