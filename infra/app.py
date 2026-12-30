@@ -14,6 +14,7 @@ ShortsPilotStack(
     "ShortsPilotStack",
     timezone=os.environ.get("TIMEZONE", "Asia/Karachi"),
     mode=os.environ.get("MODE", "dry_run"),
+    compute_mode=os.environ.get("AWS_COMPUTE_MODE", "lambda"),
     env=cdk.Environment(
         account=os.environ.get("CDK_DEFAULT_ACCOUNT"),
         region=os.environ.get("CDK_DEFAULT_REGION", "us-east-1"),

@@ -4,9 +4,9 @@ AWS Free Plan credits expire after 6 months (or upon credit exhaustion). ShortsP
 
 ---
 
-## Option A: AWS ECS Fargate Spot (Primary Serverless)
-- Uses `infra/stack.py` (EventBridge Scheduler -> ECS Fargate Spot, S3 state sync, Lambda dead-man watchdog).
-- Cost: ~$0.15–$0.30/month (zero NAT Gateways, zero ALBs).
+## Option A: AWS Lambda Container (Primary Free-Tier Serverless)
+- Uses `infra/stack.py` (`AWS_COMPUTE_MODE=lambda`, default): EventBridge Scheduler -> AWS Lambda Container (`2 GB`, `15 min` timeout, Always Free compute), S3 state sync, Lambda dead-man watchdog.
+- Cost: **$0.00/month** inside Free Tier/credits (and ~$0.05/month for private ECR storage after 12 months / credit expiry). Zero VPC, zero NAT Gateway, zero Public IPv4 charges. Optional `AWS_COMPUTE_MODE=fargate_spot` is available if runs ever exceed 15 minutes.
 
 ---
 

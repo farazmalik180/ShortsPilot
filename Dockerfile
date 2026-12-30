@@ -1,4 +1,4 @@
-# Multi-arch Dockerfile (linux/amd64 and linux/arm64)
+# Multi-arch Dockerfile (linux/amd64 and linux/arm64) supporting AWS Lambda, ECS, and local Docker
 FROM python:3.12-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -29,7 +29,7 @@ COPY scripts ./scripts
 COPY infra ./infra
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 
-RUN uv pip install --no-cache . && \
+RUN uv pip install --no-cache . awslambdaric && \
     chmod +x /app/docker-entrypoint.sh && \
     useradd --create-home --shell /bin/bash shortspilot && \
     mkdir -p /app/data /app/outputs /app/secrets && \

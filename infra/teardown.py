@@ -76,10 +76,11 @@ def teardown_all(
 
     # 3. Clean up LogGroups tagged or prefixed with shortspilot
     lg_pag = logs.get_paginator("describe_log_groups")
-    for page in lg_pag.paginate(logGroupNamePrefix="/ecs/shortspilot"):
-        for lg in page.get("logGroups", []):
-            logs.delete_log_group(logGroupName=lg["logGroupName"])
-            removed.append(f"logs:{lg['logGroupName']}")
+    for prefix in ("/ecs/shortspilot", "/aws/shortspilot", "/aws/lambda/shortspilot"):
+        for page in lg_pag.paginate(logGroupNamePrefix=prefix):
+            for lg in page.get("logGroups", []):
+                logs.delete_log_group(logGroupName=lg["logGroupName"])
+                removed.append(f"logs:{lg['logGroupName']}")
 
     # 4. Optionally delete AWS Budget
     if delete_budget:

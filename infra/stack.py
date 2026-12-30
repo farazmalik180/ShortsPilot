@@ -1,4 +1,4 @@
-"""AWS CDK Stack for ShortsPilot (serverless Fargate Spot + S3 state + EventBridge + Watchdog)."""
+"""AWS CDK Stack for ShortsPilot (Always-Free Lambda Container default, optional Fargate Spot)."""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from constructs import Construct
 
 
 class ShortsPilotStack(Stack):
-    """Cost-minimized, zero-NAT-gateway, zero-ALB AWS architecture for ShortsPilot."""
+    """Cost-minimized AWS architecture (Lambda Container Always-Free default, 0 NAT Gateways)."""
 
     def __init__(
         self,
@@ -35,6 +35,7 @@ class ShortsPilotStack(Stack):
         pipeline_hour: int = 14,
         pipeline_minute: int = 0,
         mode: str = "dry_run",
+        compute_mode: str = "lambda",
         **kwargs: object,
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)  # type: ignore[arg-type]
@@ -61,7 +62,7 @@ class ShortsPilotStack(Stack):
             ],
         )
 
-        # 2. ECR repo with lifecycle rule (keep <= 3 images to stay inside 500MB free limit)
+        # 2. ECR repo with lifecycle rule (keep <= 3 images to stay within 500MB free limit)
         repo = ecr.Repository(
             self,
             "PipelineRepo",
@@ -72,33 +73,10 @@ class ShortsPilotStack(Stack):
             lifecycle_rules=[ecr.LifecycleRule(max_image_count=3)],
         )
 
-        # 3. Minimal VPC with PUBLIC subnets only (0 NAT Gateways -> saves $32.40/mo)
-        vpc = ec2.Vpc(
-            self,
-            "PublicOnlyVpc",
-            max_azs=2,
-            nat_gateways=0,
-            subnet_configuration=[
-                ec2.SubnetConfiguration(
-                    name="Public",
-                    subnet_type=ec2.SubnetType.PUBLIC,
-                    cidr_mask=24,
-                )
-            ],
-        )
-
-        # 4. ECS Cluster with Fargate Spot capacity provider
-        cluster = ecs.Cluster(
-            self,
-            "ShortsPilotCluster",
-            vpc=vpc,
-            enable_fargate_capacity_providers=True,
-        )
-
         log_group = logs.LogGroup(
             self,
             "PipelineLogs",
-            log_group_name="/ecs/shortspilot-pipeline",
+            log_group_name="/aws/shortspilot-pipeline",
             retention=logs.RetentionDays.TWO_WEEKS,
             removal_policy=RemovalPolicy.DESTROY,
         )
@@ -109,93 +87,149 @@ class ShortsPilotStack(Stack):
             topic_name="shortspilot-alerts",
         )
 
-        task_role = iam.Role(
-            self,
-            "PipelineTaskRole",
-            assumed_by=iam.ServicePrincipal("ecs-tasks.amazonaws.com"),
-        )
-        state_bucket.grant_read_write(task_role)
-        alert_topic.grant_publish(task_role)
-        task_role.add_to_principal_policy(
-            iam.PolicyStatement(
-                actions=["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"],
-                resources=[f"arn:aws:ssm:{self.region}:{self.account}:parameter/shortspilot/*"],
-            )
-        )
-
-        task_def = ecs.FargateTaskDefinition(
-            self,
-            "PipelineTaskDef",
-            cpu=512,
-            memory_limit_mib=1024,
-            task_role=task_role,
-        )
-        task_def.add_container(
-            "ShortsPilotContainer",
-            image=ecs.ContainerImage.from_ecr_repository(repo, "latest"),
-            logging=ecs.LogDrivers.aws_logs(
-                stream_prefix="shortspilot",
-                log_group=log_group,
-            ),
-            environment={
-                "TIMEZONE": timezone,
-                "MODE": mode,
-                "S3_STATE_BUCKET": state_bucket.bucket_name,
-                "SNS_ALERT_TOPIC_ARN": alert_topic.topic_arn,
-                "SSM_PREFIX": "/shortspilot",
-                "AWS_REGION": self.region,
-            },
-        )
-
-        # 5. EventBridge Scheduler -> ECS RunTask on Fargate Spot
         scheduler_role = iam.Role(
             self,
             "SchedulerRole",
             assumed_by=iam.ServicePrincipal("scheduler.amazonaws.com"),
         )
-        task_def.grant_run(scheduler_role)
 
-        subnet_ids = [s.subnet_id for s in vpc.public_subnets]
-        ecs_target = {
-            "TaskDefinitionArn": task_def.task_definition_arn,
-            "CapacityProviderStrategy": [{"CapacityProvider": "FARGATE_SPOT", "Weight": 1}],
-            "NetworkConfiguration": {
-                "awsvpcConfiguration": {
-                    "Subnets": subnet_ids,
-                    "AssignPublicIp": "ENABLED",
-                }
-            },
-        }
-        scheduler.CfnSchedule(
-            self,
-            "DailyPipelineSchedule",
-            name="shortspilot-daily-pipeline",
-            schedule_expression=f"cron({pipeline_minute} {pipeline_hour} * * ? *)",
-            schedule_expression_timezone=timezone,
-            flexible_time_window=scheduler.CfnSchedule.FlexibleTimeWindowProperty(mode="OFF"),
-            target=scheduler.CfnSchedule.TargetProperty(
-                arn=cluster.cluster_arn,
-                role_arn=scheduler_role.role_arn,
-                ecs_parameters=scheduler.CfnSchedule.EcsParametersProperty(
-                    task_definition_arn=task_def.task_definition_arn,
-                    capacity_provider_strategy=[
-                        scheduler.CfnSchedule.CapacityProviderStrategyItemProperty(
-                            capacity_provider="FARGATE_SPOT",
-                            weight=1,
-                        )
-                    ],
-                    network_configuration=scheduler.CfnSchedule.NetworkConfigurationProperty(
-                        awsvpc_configuration=scheduler.CfnSchedule.AwsVpcConfigurationProperty(
-                            subnets=subnet_ids,
-                            assign_public_ip="ENABLED",
-                        )
+        if compute_mode == "lambda":
+            # 3A. Always-Free Compute: AWS Lambda Container Image (0 VPC, 0 Public IPv4 cost)
+            pipeline_fn = lambda_.DockerImageFunction(
+                self,
+                "PipelineFunction",
+                function_name="shortspilot-daily-pipeline",
+                code=lambda_.DockerImageCode.from_ecr(
+                    repository=repo,
+                    tag_or_digest="latest",
+                    cmd=["infra.pipeline_lambda.handler"],
+                ),
+                memory_size=2048,
+                timeout=Duration.minutes(15),
+                log_group=log_group,
+                environment={
+                    "HOME": "/tmp",  # noqa: S108
+                    "MPLCONFIGDIR": "/tmp/matplotlib",  # noqa: S108
+                    "CREWAI_STORAGE_DIR": "/tmp/crewai",  # noqa: S108
+                    "XDG_DATA_HOME": "/tmp/xdg",  # noqa: S108
+                    "TIMEZONE": timezone,
+                    "MODE": mode,
+                    "S3_STATE_BUCKET": state_bucket.bucket_name,
+                    "SNS_ALERT_TOPIC_ARN": alert_topic.topic_arn,
+                    "SSM_PREFIX": "/shortspilot",
+                },
+            )
+            state_bucket.grant_read_write(pipeline_fn)
+            alert_topic.grant_publish(pipeline_fn)
+            pipeline_fn.add_to_role_policy(
+                iam.PolicyStatement(
+                    actions=["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"],
+                    resources=[f"arn:aws:ssm:{self.region}:{self.account}:parameter/shortspilot/*"],
+                )
+            )
+            pipeline_fn.grant_invoke(scheduler_role)
+
+            scheduler.CfnSchedule(
+                self,
+                "DailyPipelineSchedule",
+                name="shortspilot-daily-pipeline",
+                schedule_expression=f"cron({pipeline_minute} {pipeline_hour} * * ? *)",
+                schedule_expression_timezone=timezone,
+                flexible_time_window=scheduler.CfnSchedule.FlexibleTimeWindowProperty(mode="OFF"),
+                target=scheduler.CfnSchedule.TargetProperty(
+                    arn=pipeline_fn.function_arn,
+                    role_arn=scheduler_role.role_arn,
+                    input=json.dumps({"mode": mode}),
+                ),
+            )
+        else:
+            # 3B. Optional Fargate Spot Compute (public subnets only, 0 NAT Gateways)
+            vpc = ec2.Vpc(
+                self,
+                "PublicOnlyVpc",
+                max_azs=2,
+                nat_gateways=0,
+                subnet_configuration=[
+                    ec2.SubnetConfiguration(
+                        name="Public",
+                        subnet_type=ec2.SubnetType.PUBLIC,
+                        cidr_mask=24,
+                    )
+                ],
+            )
+            cluster = ecs.Cluster(
+                self,
+                "ShortsPilotCluster",
+                vpc=vpc,
+                enable_fargate_capacity_providers=True,
+            )
+            task_role = iam.Role(
+                self,
+                "PipelineTaskRole",
+                assumed_by=iam.ServicePrincipal("ecs-tasks.amazonaws.com"),
+            )
+            state_bucket.grant_read_write(task_role)
+            alert_topic.grant_publish(task_role)
+            task_role.add_to_principal_policy(
+                iam.PolicyStatement(
+                    actions=["ssm:GetParameter", "ssm:GetParameters", "ssm:GetParametersByPath"],
+                    resources=[f"arn:aws:ssm:{self.region}:{self.account}:parameter/shortspilot/*"],
+                )
+            )
+            task_def = ecs.FargateTaskDefinition(
+                self,
+                "PipelineTaskDef",
+                cpu=512,
+                memory_limit_mib=1024,
+                task_role=task_role,
+            )
+            task_def.add_container(
+                "ShortsPilotContainer",
+                image=ecs.ContainerImage.from_ecr_repository(repo, "latest"),
+                logging=ecs.LogDrivers.aws_logs(
+                    stream_prefix="shortspilot",
+                    log_group=log_group,
+                ),
+                environment={
+                    "TIMEZONE": timezone,
+                    "MODE": mode,
+                    "S3_STATE_BUCKET": state_bucket.bucket_name,
+                    "SNS_ALERT_TOPIC_ARN": alert_topic.topic_arn,
+                    "SSM_PREFIX": "/shortspilot",
+                    "AWS_REGION": self.region,
+                },
+            )
+            task_def.grant_run(scheduler_role)
+            subnet_ids = [s.subnet_id for s in vpc.public_subnets]
+            scheduler.CfnSchedule(
+                self,
+                "DailyPipelineSchedule",
+                name="shortspilot-daily-pipeline",
+                schedule_expression=f"cron({pipeline_minute} {pipeline_hour} * * ? *)",
+                schedule_expression_timezone=timezone,
+                flexible_time_window=scheduler.CfnSchedule.FlexibleTimeWindowProperty(mode="OFF"),
+                target=scheduler.CfnSchedule.TargetProperty(
+                    arn=cluster.cluster_arn,
+                    role_arn=scheduler_role.role_arn,
+                    ecs_parameters=scheduler.CfnSchedule.EcsParametersProperty(
+                        task_definition_arn=task_def.task_definition_arn,
+                        capacity_provider_strategy=[
+                            scheduler.CfnSchedule.CapacityProviderStrategyItemProperty(
+                                capacity_provider="FARGATE_SPOT",
+                                weight=1,
+                            )
+                        ],
+                        network_configuration=scheduler.CfnSchedule.NetworkConfigurationProperty(
+                            awsvpc_configuration=scheduler.CfnSchedule.AwsVpcConfigurationProperty(
+                                subnets=subnet_ids,
+                                assign_public_ip="ENABLED",
+                            )
+                        ),
                     ),
                 ),
-            ),
-        )
-        _ = ecs_target
+            )
 
-        # 6. Lightweight Lambda Dead-Man Watchdog (17:05 & 19:15 in configured timezone)
+        # 4. Lightweight Lambda Dead-Man Watchdog (17:05 & 19:15 in configured timezone)
         watchdog_logs = logs.LogGroup(
             self,
             "WatchdogLogs",

@@ -25,7 +25,7 @@ uv run python -m scripts.demo
 ```mermaid
 flowchart TB
     subgraph Triggers["Triggers & Watchdog"]
-        EBS["EventBridge Scheduler (14:00 TZ)"] --> ECS["ECS Fargate Spot Task (Multi-Arch Docker)"]
+        EBS["EventBridge Scheduler (14:00 TZ)"] --> ECS["AWS Lambda Container (2 GB, Always Free)"]
         DMW["Lambda Dead-Man Watchdog (17:00 & 19:10 TZ)"] --> SNS["SNS / Email / Telegram Alerts"]
     end
 
@@ -136,9 +136,9 @@ See [docs/AGENTS.md](docs/AGENTS.md) for deep details on every agent, safeguard,
 | --- | --- | --- |
 | **Groq API** | Free tier (`llama-3.3-70b-versatile` / `8b-instant`) | **$0.00** |
 | **Hugging Face Space** | Static SDK (`MF180/shortspilot-telemetry`) | **$0.00** |
-| **AWS Lambda + EventBridge + SNS + SSM + Budgets** | Always Free / Free Tier | **$0.00** |
+| **AWS Lambda (Pipeline Container + Watchdog)** | Always Free (`~5,000 GB-s/mo` of `400,000 GB-s/mo`), no VPC/IPv4 fee | **$0.00** |
+| **EventBridge Scheduler + SNS + SSM + Budgets** | Always Free / Free Tier | **$0.00** |
 | **AWS S3 + CloudWatch Logs (14d)** | Free Tier / <100 MB state & logs | **$0.00** |
-| **AWS ECS Fargate Spot + Public IPv4** *(outside Always Free)* | 0.5 vCPU / 1 GB, ~10 min/day (~5 hrs/mo) | **~$0.10–$0.15** |
-| **AWS ECR** *(outside Always Free after 500 MB)* | Lifecycle max 3 images | **~$0.05–$0.10** |
-| **Total (AWS Primary)** | Covered by Free Plan credits or ~$0.15–$0.25/mo | **~$0.15–$0.25/mo** |
+| **AWS Private ECR** *(only item beyond 500 MB after 12 mo / credits)* | Lifecycle max 3 images (~1 GB) | **$0.00** (Free Tier) / **~$0.05/mo** after |
+| **Total (AWS Lambda Default)** | Zero NAT Gateway, zero ECS, zero Public IPv4 | **$0.00/mo** (Free Tier) / **~$0.05/mo** after |
 | **Total (Oracle Always Free ARM / GHA)** | Portable fallback targets | **$0.00/mo** |

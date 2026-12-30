@@ -1,4 +1,4 @@
-"""Unit tests for Phase 7: AWS CDK assertions, S3 backup/restore, and Lambda watchdog."""
+"""Unit tests for Phase 7: AWS CDK assertions (Lambda + Fargate), S3 sync, Lambda handlers."""
 
 from __future__ import annotations
 
@@ -15,12 +15,12 @@ from infra.state_sync import restore_from_backup, sync_pull, sync_push
 from infra.watchdog_lambda import evaluate_watchdog
 
 
-def test_cdk_stack_synthesizes_with_tags_zero_nat_and_fargate_spot() -> None:
+def test_cdk_default_lambda_stack_is_always_free_compute() -> None:
     app = cdk.App()
-    stack = ShortsPilotStack(app, "TestShortsPilotStack")
+    stack = ShortsPilotStack(app, "TestLambdaStack")
     template = assertions.Template.from_stack(stack)
 
-    # Verify S3 bucket is versioned and public-access-blocked
+    # S3 versioned & encrypted
     template.has_resource_properties(
         "AWS::S3::Bucket",
         {
@@ -34,10 +34,37 @@ def test_cdk_stack_synthesizes_with_tags_zero_nat_and_fargate_spot() -> None:
         },
     )
 
-    # Verify ZERO NAT Gateways (cost optimization)
+    # Zero VPCs / NAT Gateways / ECS Clusters in default Lambda mode
+    template.resource_count_is("AWS::EC2::VPC", 0)
     template.resource_count_is("AWS::EC2::NatGateway", 0)
+    template.resource_count_is("AWS::ECS::Cluster", 0)
 
-    # Verify EventBridge Scheduler uses FARGATE_SPOT and Asia/Karachi
+    # 2 Lambda functions: Daily Pipeline Container + Dead-Man Watchdog
+    template.resource_count_is("AWS::Lambda::Function", 2)
+    template.has_resource_properties(
+        "AWS::Lambda::Function",
+        {"PackageType": "Image", "MemorySize": 2048, "Timeout": 900},
+    )
+
+    # EventBridge Scheduler in Asia/Karachi
+    template.has_resource_properties(
+        "AWS::Scheduler::Schedule",
+        {"ScheduleExpressionTimezone": "Asia/Karachi"},
+    )
+
+    # Tagged project=shortspilot
+    template.has_resource_properties(
+        "AWS::SNS::Topic",
+        {"Tags": [{"Key": "project", "Value": "shortspilot"}]},
+    )
+
+
+def test_cdk_optional_fargate_spot_stack_has_zero_nat() -> None:
+    app = cdk.App()
+    stack = ShortsPilotStack(app, "TestFargateStack", compute_mode="fargate_spot")
+    template = assertions.Template.from_stack(stack)
+
+    template.resource_count_is("AWS::EC2::NatGateway", 0)
     template.has_resource_properties(
         "AWS::Scheduler::Schedule",
         {
@@ -49,15 +76,6 @@ def test_cdk_stack_synthesizes_with_tags_zero_nat_and_fargate_spot() -> None:
             },
         },
     )
-
-    # Verify project=shortspilot tag on CloudFormation resources
-    template.has_resource_properties(
-        "AWS::SNS::Topic",
-        {"Tags": [{"Key": "project", "Value": "shortspilot"}]},
-    )
-
-    # Verify Lambda dead-man watchdog exists
-    template.resource_count_is("AWS::Lambda::Function", 1)
 
 
 def test_s3_state_sync_backup_and_restore(tmp_path: Path) -> None:

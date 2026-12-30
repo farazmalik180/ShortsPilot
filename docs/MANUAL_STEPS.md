@@ -4,14 +4,13 @@ ShortsPilot runs locally and in CI in `MODE=dry_run` without any cloud spend or 
 
 ---
 
-## 1. Approve Minimal AWS Spend & Provide Alert Email (Before AWS Deployment)
+## 1. Approve Minimal AWS Setup & Provide Alert Email (Before AWS Deployment)
 
-### Services Outside the AWS Always Free Tier
-The following services in `infra/stack.py` fall outside AWS's permanent Always Free tier and consume AWS Free Plan credits (if active) or pay-as-you-go billing:
-- **Amazon ECS Fargate Spot** (0.5 vCPU, 1 GB RAM, ~10 min/day ≈ 5 hrs/mo): **~$0.07–$0.12/month**
-- **Fargate Public IPv4** ($0.005/hr while running, avoids $32.40/mo NAT Gateway): **~$0.03/month**
-- **Amazon ECR** (500 MB free for 12 months / Free Plan credits, then $0.10/GB-mo): **~$0.05–$0.10/month**
-- *(S3, Lambda Watchdog, EventBridge Scheduler, SSM Parameter Store Standard, SNS, CloudWatch Logs <5GB, and AWS Budgets operate within Always Free / Free Tier allowances for this workload.)*
+### Free-Tier Breakdown (Lambda Container Default)
+ShortsPilot defaults to `AWS_COMPUTE_MODE=lambda` so compute stays permanently inside the AWS Always Free tier:
+- **AWS Lambda (Pipeline Container, 2 GB RAM, ~60–90s/day)**: **Always Free** (`1M requests/mo` and `400,000 GB-s/mo`; ShortsPilot uses ~5,000 GB-s/mo, **<1.5%**). Runs outside a VPC so there are **zero** NAT Gateway or Public IPv4 charges.
+- **AWS Lambda Watchdog, EventBridge Scheduler, SSM Parameter Store Standard, SNS, CloudWatch Logs (<5 GB), AWS Budgets**: **$0.00/mo** within Free Tier / Always Free limits.
+- **S3 (<100 MB state & backups)** & **Private ECR (`500 MB/mo` free for 12 months / Free Plan credits)**: Covered by Free Tier/credits; after 12 months / credit expiry, a ~1 GB private ECR image costs **~$0.05/month**. *(Or use GitHub Actions / Oracle Always Free ARM for strict $0.00/month forever.)*
 
 ### Step 1A: Bootstrap AWS Budget First
 Before deploying the CDK stack, create the `$2.00/month` budget with email alerts:
