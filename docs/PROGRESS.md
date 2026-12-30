@@ -38,9 +38,9 @@ Track progress across all phases. Update after each phase and commit with a clea
 - [x] Unit tests with mocked YouTube client & commit
 
 ## Phase 5: CrewAI Agents & Flow Orchestration
-- [ ] Implement all 10 agents in `agents/` (role, goal, backstory, tools, Pydantic outputs)
-- [ ] Implement `flows/daily_pipeline.py` (CrewAI Flow with regeneration cap=2, buffer fallback, circuit breakers, audit logging)
-- [ ] Integration & e2e dry-run pipeline tests & commit
+- [x] Implement all 10 agents in `agents/` (role, goal, backstory, tools, Pydantic outputs)
+- [x] Implement `flows/daily_pipeline.py` (CrewAI Flow with regeneration cap=2, buffer fallback, circuit breakers, audit logging)
+- [x] Integration & e2e dry-run pipeline tests & commit
 
 ## Phase 6: Private Control API & Public HF Space Dashboard
 - [ ] `api/app.py` (FastAPI status, buffer, audit log, kill-switch & circuit-breaker reset endpoints with auth)
