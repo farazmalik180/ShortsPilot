@@ -25,6 +25,7 @@ client_secret*.json
 token.json
 youtube_token.json
 secrets/
+.streamlit/secrets.toml
 
 # Local runtime state & media outputs
 *.db

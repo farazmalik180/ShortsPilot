@@ -88,16 +88,20 @@ def main() -> None:
 
     left, right = st.columns([2, 1])
     with left:
-        st.subheader("Run History & Gate Scores")
+        st.subheader("Run history and gate scores")
         if runs:
-            st.dataframe(runs, use_container_width=True, hide_index=True)
+            st.dataframe(
+                runs,
+                hide_index=True,
+                alt="Sanitized pipeline run history and compliance gate scores",
+            )
         else:
             st.write("No pipeline runs recorded yet.")
 
     with right:
-        st.subheader("Format Rotation Breakdown")
+        st.subheader("Format rotation breakdown")
         if fmt_counts:
-            st.bar_chart(fmt_counts)
+            st.bar_chart(fmt_counts, alt="Count of Shorts generated per content format")
         else:
             st.write("No formats recorded yet.")
 
