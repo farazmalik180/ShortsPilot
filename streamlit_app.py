@@ -31,12 +31,15 @@ def _hydrate_secrets() -> tuple[Path, Path]:
         secrets_obj = {}  # type: ignore[assignment]
         has_secrets = False
 
+    yt_json = os.environ.get("YOUTUBE_TOKEN_JSON", "").strip()
     if has_secrets:
         for key in (
             "GROQ_API_KEY",
             "HF_TOKEN",
             "APP_PASSCODE",
             "COPILOT_MODE",
+            "TTS_PROVIDER",
+            "STT_PROVIDER",
             "LLM_MODEL",
             "LLM_FAST_MODEL",
             "LLM_FALLBACK_MODEL",
@@ -47,8 +50,11 @@ def _hydrate_secrets() -> tuple[Path, Path]:
                 os.environ.setdefault(key, str(secrets_obj[key]).strip())
 
         if "YOUTUBE_TOKEN_JSON" in secrets_obj and str(secrets_obj["YOUTUBE_TOKEN_JSON"]).strip():
-            token_path = runtime_root / "youtube_token.json"
-            token_path.write_text(str(secrets_obj["YOUTUBE_TOKEN_JSON"]), encoding="utf-8")
+            yt_json = str(secrets_obj["YOUTUBE_TOKEN_JSON"]).strip()
+
+    if yt_json:
+        token_path = runtime_root / "youtube_token.json"
+        token_path.write_text(yt_json, encoding="utf-8")
 
     return runtime_root, token_path
 
@@ -80,8 +86,8 @@ def _build_settings(
         CACHE_DIR=runtime_root / "cache",
         SANITIZED_SUMMARY_PATH=runtime_root / "summary.json",
         YOUTUBE_TOKEN_PATH=token_path,
-        TTS_PROVIDER="piper",
-        STT_PROVIDER="fallback",
+        TTS_PROVIDER=os.environ.get("TTS_PROVIDER", "piper"),
+        STT_PROVIDER=os.environ.get("STT_PROVIDER", "fallback"),
     )
     settings.ensure_directories()
     return settings
