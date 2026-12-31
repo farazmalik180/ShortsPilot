@@ -1,6 +1,6 @@
 {
   "project": "ShortsPilot",
-  "generated_at": "2026-12-31T10:56:17.301066+00:00",
+  "generated_at": "2026-12-31T17:07:00.103586+00:00",
   "timezone": "Asia/Karachi",
   "publish_time": "19:00",
   "mode": "dry_run",
@@ -21,7 +21,7 @@
       "run_date": "2026-12-31",
       "mode": "dry_run",
       "status": "completed",
-      "topic": "Countries Where Almost Everyone Lives on One Side",
+      "topic": "Who Makes More Per Person: USA or Switzerland?",
       "format": "map_mystery",
       "gate_passed": true,
       "originality": 1.0,

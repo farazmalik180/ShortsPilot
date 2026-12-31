@@ -75,7 +75,7 @@ def run_script_writer(
 
     if llm_provider is not None:
         prompt = (
-            f"Write an 85-120 word (~35-48 second spoken) Geo Logue-style YouTube Short script:\n"
+            f"Write a punchy 65-95 word (~25-35 second spoken) @GlobeatMaps-style 3D map Short:\n"
             f"Topic: {topic.chosen_title}\n"
             f"Format: {topic.chosen_format.value}\n"
             f"Verified source URL: {primary_url}\n"
@@ -83,9 +83,10 @@ def run_script_writer(
             f"Countries: {countries}\n"
             f"Verified sandbox metrics: {demo.metrics}\n"
             + (f"Previous rejection feedback to fix: {feedback}\n" if feedback else "")
-            + "Structure: 1) Curiosity-gap hook question, 2-4) Country/map insight beats with "
-            "highlight_countries populated and short stat_callout, 5) Surprising twist + "
-            "engaging question CTA for comments.\n"
+            + "Structure: 1) Quick comparison hook ('Place your bet before the tallest one'), "
+            "2-4) Country-by-country 3D tower beats with exact highlight_countries and short "
+            "numeric stat_callout (e.g. '95% ON NILE' or '$82,769 PER PERSON'), "
+            "5) Surprise winner + 'Is your country taller? Comment below!' CTA.\n"
             "EVERY ClaimLink MUST reference either the exact source_url above OR "
             "evidence_type='demo_output' with an exact metric key from Verified sandbox metrics. "
             "Never invent statistics or populations."
@@ -114,43 +115,54 @@ def run_script_writer(
     segments = [
         ScriptSegment(
             section="hook",
-            spoken_text=f"What makes {topic.chosen_title.lower()} one of Earth's wildest patterns?",
-            visual_cue="World map zoom hook",
-            highlight_countries=countries[:3],
-            stat_callout="Verified World Facts",
-            estimated_seconds=6.0,
+            spoken_text=(
+                f"{topic.chosen_title}. Watch each country rise at one true 3D scale — "
+                "place your bet before the last one."
+            ),
+            visual_cue="Curved 3D globe overview",
+            highlight_countries=countries[:4],
+            stat_callout="3D TRUE SCALE",
+            estimated_seconds=6.5,
         ),
         ScriptSegment(
             section="insight",
-            spoken_text=fact_0[:220],
-            visual_cue="Animated map highlight 1",
+            spoken_text=fact_0[:200],
+            visual_cue="Country 1 3D extrusion",
             highlight_countries=[countries[0]] if countries else [],
             stat_callout=f"{first_key}: {first_val}",
-            estimated_seconds=10.0,
+            estimated_seconds=7.5,
         ),
         ScriptSegment(
             section="demo",
-            spoken_text=fact_1[:220],
-            visual_cue="Animated map highlight 2 + chart",
+            spoken_text=fact_1[:200],
+            visual_cue="Country 2 3D extrusion",
             highlight_countries=[countries[1]] if len(countries) > 1 else countries[:1],
-            stat_callout="Geographic Concentration",
-            estimated_seconds=10.0,
+            stat_callout=(
+                f"{metric_items[1][0]}: {metric_items[1][1]}"
+                if len(metric_items) > 1
+                else f"{first_key}: {first_val}"
+            ),
+            estimated_seconds=7.5,
         ),
         ScriptSegment(
             section="takeaway",
-            spoken_text=f"Even more surprising: {fact_2[:200]}",
-            visual_cue="Twist country zoom",
-            highlight_countries=[countries[-1]] if countries else [],
-            stat_callout="Map Twist",
-            estimated_seconds=9.0,
+            spoken_text=fact_2[:200],
+            visual_cue="Surprise 3D tower reveal",
+            highlight_countries=[countries[2]] if len(countries) > 2 else countries[:1],
+            stat_callout=(
+                f"{metric_items[2][0]}: {metric_items[2][1]}"
+                if len(metric_items) > 2
+                else "3D SCALE TWIST"
+            ),
+            estimated_seconds=7.0,
         ),
         ScriptSegment(
             section="cta",
-            spoken_text="Which country surprised you the most? Drop it in the comments!",
-            visual_cue="Full region recap + question",
-            highlight_countries=countries[:3],
-            stat_callout="Comment Below",
-            estimated_seconds=5.0,
+            spoken_text="Did your country make the tallest tower? Drop your guess below!",
+            visual_cue="Globe comparison finale",
+            highlight_countries=countries[:4],
+            stat_callout="WHERE IS YOUR COUNTRY?",
+            estimated_seconds=5.5,
         ),
     ]
     full_narration = " ".join(seg.spoken_text for seg in segments)

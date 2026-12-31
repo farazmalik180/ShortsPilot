@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import os
 import subprocess
@@ -59,12 +60,15 @@ def _extract_metrics(stdout: str) -> dict[str, float | int | str]:
             raw = line.removeprefix("METRICS_JSON:").strip()
             try:
                 parsed = json.loads(raw)
-                if isinstance(parsed, dict):
-                    for k, v in parsed.items():
-                        if isinstance(v, (int, float, str)):
-                            metrics[str(k)] = v
             except json.JSONDecodeError:
-                continue
+                try:
+                    parsed = ast.literal_eval(raw)
+                except (SyntaxError, ValueError):
+                    continue
+            if isinstance(parsed, dict):
+                for k, v in parsed.items():
+                    if isinstance(v, (int, float, str)):
+                        metrics[str(k)] = v
     return metrics
 
 

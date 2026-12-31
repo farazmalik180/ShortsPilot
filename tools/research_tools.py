@@ -28,6 +28,32 @@ class _GeoSeed(TypedDict):
 
 _OFFLINE_GEO_SEEDS: list[_GeoSeed] = [
     {
+        "title": "Who Makes More Per Person: USA or Switzerland?",
+        "source_name": "worldbank_gdp_per_capita",
+        "source_url": "https://data.worldbank.org/indicator/NY.GDP.PCAP.CD",
+        "published_at": "2026-12-29",
+        "summary": (
+            "World Bank GDP per capita divides each country's yearly output across its people. "
+            "Switzerland rises highest among major peers near $99,995 per person, ahead of "
+            "Norway around $87,925, the United States at $82,769, Germany at $54,343, "
+            "and Poland at $28,374."
+        ),
+        "key_facts": [
+            "Switzerland leads major economies around $99,995 GDP per person.",
+            "The United States averages about $82,769 per person versus Norway at $87,925.",
+            "Germany ranks at $54,343 per person while Poland reaches $28,374.",
+        ],
+        "countries": ["Switzerland", "Norway", "United States of America", "Germany", "Poland"],
+        "metrics": {
+            "Switzerland": 99995,
+            "Norway": 87925,
+            "United States of America": 82769,
+            "Germany": 54343,
+            "Poland": 28374,
+        },
+        "category": "demographics",
+    },
+    {
         "title": "Countries Where Almost Everyone Lives on One Side",
         "source_name": "wikipedia_geography",
         "source_url": "https://en.wikipedia.org/wiki/Population_density",
@@ -43,8 +69,8 @@ _OFFLINE_GEO_SEEDS: list[_GeoSeed] = [
             "Balochistan covers about 44 percent of Pakistan's land with 6 percent of its people.",
             "Nearly 98 percent of Paraguay's people live east of the Paraguay River.",
         ],
-        "countries": ["Pakistan", "Egypt", "China", "Niger", "Paraguay"],
-        "metrics": {"Egypt_Nile_%": 95, "Balochistan_Area_%": 44, "Paraguay_East_%": 98},
+        "countries": ["Pakistan", "Egypt", "Paraguay", "Australia", "Canada"],
+        "metrics": {"Egypt": 95, "Pakistan": 44, "Paraguay": 98, "Australia": 85},
         "category": "demographics",
     },
     {
@@ -62,7 +88,7 @@ _OFFLINE_GEO_SEEDS: list[_GeoSeed] = [
             "About 66 percent of Canadians live within 100 kilometers of the United States border.",
         ],
         "countries": ["Canada", "United States of America"],
-        "metrics": {"Near_US_Border_%": 66, "North_Vastness_%": 34},
+        "metrics": {"Canada": 66, "United States of America": 34},
         "category": "geography",
     },
     {
@@ -79,7 +105,7 @@ _OFFLINE_GEO_SEEDS: list[_GeoSeed] = [
             "Bolivia splits constitutional and executive seats between Sucre and La Paz.",
         ],
         "countries": ["South Africa", "Bolivia", "Netherlands"],
-        "metrics": {"South_Africa_Capitals": 3, "Bolivia_Capitals": 2},
+        "metrics": {"South Africa": 3, "Bolivia": 2, "Netherlands": 2},
         "category": "borders",
     },
 ]
@@ -184,6 +210,64 @@ def fetch_wikipedia_geography_candidates(
     return items
 
 
+def fetch_worldbank_ranking_candidate(
+    topic_prompt: str = "", timeout_sec: float = 10.0
+) -> list[ResearchCandidate]:
+    """Fetch live country-by-country stats from World Bank Open Data for 3D map rankings."""
+    lower = topic_prompt.lower()
+    if any(k in lower for k in ("tourist", "tourism", "visitor", "travel")):
+        indicator = "ST.INT.ARVL"
+        title = "Countries And Their Tourists, In 3D"
+        unit = "visitors"
+        codes = "FRA;ESP;USA;ITA;TUR;MEX;GBR;DEU"
+    else:
+        indicator = "NY.GDP.PCAP.CD"
+        title = "Who Makes The Most Money Per Person, In 3D"
+        unit = "USD per person"
+        codes = "CHE;NOR;USA;DEU;GBR;JPN;POL;BRA"
+
+    try:
+        resp = httpx.get(
+            f"https://api.worldbank.org/v2/country/{codes}/indicator/{indicator}",
+            params={"format": "json", "mrnev": "1", "per_page": "20"},
+            timeout=timeout_sec,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        if not isinstance(payload, list) or len(payload) < 2 or not isinstance(payload[1], list):
+            return []
+        rows = [r for r in payload[1] if r.get("value") is not None]
+        rows.sort(key=lambda r: float(r["value"]), reverse=True)
+        if len(rows) < 3:
+            return []
+        top = rows[:5]
+        countries = [str(r["country"]["value"]) for r in top]
+        metrics: dict[str, float | int | str] = {
+            str(r["country"]["value"]): round(float(r["value"]), 0) for r in top
+        }
+        year = str(top[0].get("date") or "latest")
+        facts = [
+            f"{r['country']['value']} recorded {int(round(float(r['value']))):,} {unit} ({year})."
+            for r in top[:3]
+        ]
+        summary = " ".join(facts)
+        cand = _make_candidate(
+            title=title,
+            source_name="worldbank",
+            source_url=f"https://data.worldbank.org/indicator/{indicator}",
+            published_at=datetime.now(UTC).strftime("%Y-%m-%d"),
+            raw_summary=summary,
+            key_facts=facts,
+            countries=countries,
+            metrics=metrics,
+            category="demographics",
+        )
+        return [cand] if cand is not None else []
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("worldbank_fetch_failed", error=type(exc).__name__)
+        return []
+
+
 def fetch_restcountries_candidates(timeout_sec: float = 10.0) -> list[ResearchCandidate]:
     """Compute verified geographic extremes & comparisons from REST Countries API."""
     items: list[ResearchCandidate] = []
@@ -238,8 +322,9 @@ def gather_research_candidates(
     sources_checked: list[str] = []
 
     if allow_network:
-        sources_checked.extend(["wikipedia", "restcountries"])
+        sources_checked.extend(["worldbank", "wikipedia", "restcountries"])
         wiki_query = topic_prompt.strip() or "geography population distribution borders"
+        candidates.extend(fetch_worldbank_ranking_candidate(topic_prompt=topic_prompt))
         candidates.extend(fetch_wikipedia_geography_candidates(query=wiki_query, max_results=4))
         candidates.extend(fetch_restcountries_candidates())
 

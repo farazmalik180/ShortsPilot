@@ -79,6 +79,35 @@ def generate_metric_chart(
     return output_png
 
 
+def _save_globeat_caption_png(
+    text: str, out_png: Path, width: int = 1000, height: int = 190
+) -> Path:
+    """Render clean @GlobeatMaps bold outlined Shorts caption without a heavy background box."""
+    img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    font = _load_sans_font(46)
+    wrapped = "\n".join(textwrap.wrap(text.strip().upper(), width=26)[:2])
+    bbox = draw.multiline_textbbox(
+        (0, 0), wrapped, font=font, spacing=10, align="center", stroke_width=6
+    )
+    tw = bbox[2] - bbox[0]
+    th = bbox[3] - bbox[1]
+    tx = max(24, (width - tw) // 2 - bbox[0])
+    ty = max(16, (height - th) // 2 - bbox[1])
+    draw.multiline_text(
+        (tx, ty),
+        wrapped,
+        fill=(255, 255, 255, 255),
+        font=font,
+        spacing=10,
+        align="center",
+        stroke_width=6,
+        stroke_fill=(4, 9, 24, 245),
+    )
+    img.save(out_png)
+    return out_png
+
+
 def _save_caption_png(text: str, out_png: Path, width: int = 1000, height: int = 190) -> Path:
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
@@ -201,6 +230,8 @@ def assemble_short_video(
     tts_backend: str,
     stt_backend: str,
     settings: Settings | None = None,
+    include_header: bool = True,
+    caption_style: str = "box",
 ) -> VideoProductionResult:
     """Assemble final 9:16 YouTube Short MP4 with burned-in captions, chart, and LUFS audio."""
     cfg = settings or get_settings()
@@ -222,10 +253,6 @@ def assemble_short_video(
 
     with tempfile.TemporaryDirectory(prefix="sp_overlay_") as ov_dir:
         ov_path = Path(ov_dir)
-        header_png = _save_header_png(
-            title, format_label, ov_path / "header.png", width=cfg.VIDEO_WIDTH, height=150
-        )
-
         inputs = [
             "-stream_loop",
             "-1",
@@ -233,16 +260,21 @@ def assemble_short_video(
             str(demo_video_path),
             "-i",
             str(norm_wav),
-            "-i",
-            str(header_png),
         ]
-        # Scale base video to target WxH and set FPS
         filter_parts = [
-            f"[0:v]scale={cfg.VIDEO_WIDTH}:{cfg.VIDEO_HEIGHT},fps={cfg.VIDEO_FPS}[base]",
-            "[base][2:v]overlay=0:0[v0]",
+            f"[0:v]scale={cfg.VIDEO_WIDTH}:{cfg.VIDEO_HEIGHT},fps={cfg.VIDEO_FPS}[base]"
         ]
-        prev_label = "v0"
-        input_idx = 3
+        prev_label = "base"
+        input_idx = 2
+
+        if include_header:
+            header_png = _save_header_png(
+                title, format_label, ov_path / "header.png", width=cfg.VIDEO_WIDTH, height=150
+            )
+            inputs.extend(["-i", str(header_png)])
+            filter_parts.append(f"[{prev_label}][{input_idx}:v]overlay=0:0[v0]")
+            prev_label = "v0"
+            input_idx += 1
 
         if chart_spec and chart_spec.get("labels") and chart_spec.get("values"):
             chart_png = output_dir / "chart.png"
@@ -265,8 +297,10 @@ def assemble_short_video(
             prev_label = next_label
             input_idx += 1
 
+        cap_y = cfg.VIDEO_HEIGHT - 440 if caption_style == "globeat" else cfg.VIDEO_HEIGHT - 330
         for idx, cue in enumerate(caption_cues):
-            cap_png = _save_caption_png(
+            cap_fn = _save_globeat_caption_png if caption_style == "globeat" else _save_caption_png
+            cap_png = cap_fn(
                 cue.text, ov_path / f"cap_{idx}.png", width=cfg.VIDEO_WIDTH - 80, height=190
             )
             inputs.extend(["-i", str(cap_png)])
@@ -274,7 +308,7 @@ def assemble_short_video(
             s_t = min(cue.start_sec, max(0.0, duration - 0.1))
             e_t = min(cue.end_sec, duration)
             filter_parts.append(
-                f"[{prev_label}][{input_idx}:v]overlay=40:{cfg.VIDEO_HEIGHT - 330}:"
+                f"[{prev_label}][{input_idx}:v]overlay=40:{cap_y}:"
                 f"enable='between(t,{s_t:.3f},{e_t:.3f})'[{next_label}]"
             )
             prev_label = next_label
@@ -347,11 +381,12 @@ def assemble_geo_short_video(
     chart_spec: dict[str, list[str] | list[float] | str] | None,
     output_dir: Path,
     settings: Settings | None = None,
+    demo_metrics: dict[str, Any] | None = None,
 ) -> VideoProductionResult:
-    """Assemble multi-scene animated 9:16 Geography Short synced to per-segment audio."""
+    """Assemble multi-scene animated 3D country extrusion Short (@GlobeatMaps style)."""
     import wave
 
-    from tools.geo_visuals import animate_scene_ken_burns, render_map_scene_png
+    from tools.geo_visuals import render_globeat_scene_clip
     from tools.stt_provider import get_stt_provider
     from tools.tts_provider import FallbackSpeechProvider, get_tts_provider
 
@@ -360,6 +395,19 @@ def assemble_geo_short_video(
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     tts = get_tts_provider(cfg)
     stt = get_stt_provider(cfg)
+
+    country_values: dict[str, float] = {}
+    for k, v in (demo_metrics or {}).items():
+        if isinstance(v, (int, float)):
+            country_values[str(k)] = float(v)
+    if chart_spec and chart_spec.get("labels") and chart_spec.get("values"):
+        labels_list = list(chart_spec["labels"])  # type: ignore[arg-type]
+        values_list = list(chart_spec["values"])  # type: ignore[arg-type]
+        for lbl, val in zip(labels_list, values_list, strict=False):
+            try:
+                country_values[str(lbl)] = float(str(val))
+            except (TypeError, ValueError):
+                continue
 
     accent_palette = ["#38bdf8", "#f59e0b", "#22c55e", "#a855f7", "#ec4899"]
     seg_wavs: list[Path] = []
@@ -373,14 +421,12 @@ def assemble_geo_short_video(
         for idx, seg in enumerate(segments):
             wav_file = tmp_path / f"seg_{idx}.wav"
             if isinstance(tts, FallbackSpeechProvider):
-                est = max(5.5, min(14.0, float(getattr(seg, "estimated_seconds", 8.0))))
+                est = max(5.0, min(14.0, float(getattr(seg, "estimated_seconds", 6.0))))
                 tts_res = tts.synthesize(seg.spoken_text, wav_file, min_duration_sec=est)
             else:
                 tts_res = tts.synthesize(seg.spoken_text, wav_file)
             tts_backend = tts_res.backend
-            seg_wavs.append(wav_file)
 
-            # Align captions tightly inside this segment's exact audio window
             seg_cues = stt.align_captions(wav_file, seg.spoken_text)
             for cue in seg_cues:
                 all_cues.append(
@@ -394,30 +440,31 @@ def assemble_geo_short_video(
             hi_countries = list(getattr(seg, "highlight_countries", []) or [])
             if not hi_countries and default_countries:
                 hi_countries = [default_countries[idx % len(default_countries)]]
+            # Keep featured neighbor countries visible in 3D alongside primary tower
+            for dc in default_countries:
+                if dc not in hi_countries and len(hi_countries) < 5:
+                    hi_countries.append(dc)
+
             stat_callout = str(getattr(seg, "stat_callout", "") or "")
-            headline = ", ".join(hi_countries[:2]).upper() if hi_countries else seg.section.upper()
-            scene_png = tmp_path / f"scene_{idx}.png"
-            render_map_scene_png(
-                output_png=scene_png,
-                highlight_countries=hi_countries,
-                headline=headline,
-                stat_callout=stat_callout,
-                accent_color=accent_palette[idx % len(accent_palette)],
-            )
+            primary_label = hi_countries[0] if hi_countries else seg.section.upper()
             scene_mp4 = tmp_path / f"scene_{idx}.mp4"
-            animate_scene_ken_burns(
-                scene_png=scene_png,
+            render_globeat_scene_clip(
                 output_mp4=scene_mp4,
                 duration_sec=tts_res.duration_sec,
+                highlight_countries=hi_countries,
+                hook_eyebrow=title,
+                country_title=primary_label,
+                stat_callout=stat_callout,
+                accent_color=accent_palette[idx % len(accent_palette)],
+                country_values=country_values,
                 fps=cfg.VIDEO_FPS,
                 width=cfg.VIDEO_WIDTH,
                 height=cfg.VIDEO_HEIGHT,
-                zoom_in=(idx % 2 == 0),
             )
+            seg_wavs.append(wav_file)
             seg_clips.append(scene_mp4)
             cursor_sec += tts_res.duration_sec
 
-        # Concatenate segment WAVs cleanly into one PCM WAV
         raw_wav = output_dir / "narration_raw.wav"
         with wave.open(str(raw_wav), "wb") as out_wf:
             for idx, sw in enumerate(seg_wavs):
@@ -426,7 +473,6 @@ def assemble_geo_short_video(
                         out_wf.setparams(in_wf.getparams())
                     out_wf.writeframes(in_wf.readframes(in_wf.getnframes()))
 
-        # Concatenate animated map scenes via FFmpeg concat demuxer
         concat_list = tmp_path / "scenes.txt"
         concat_list.write_text(
             "\n".join(f"file '{c.as_posix()}'" for c in seg_clips),
@@ -461,9 +507,11 @@ def assemble_geo_short_video(
             demo_video_path=merged_scenes_mp4,
             narration_wav_path=raw_wav,
             caption_cues=all_cues,
-            chart_spec=chart_spec,
+            chart_spec=None,
             output_dir=output_dir,
             tts_backend=tts_backend,
             stt_backend=stt.backend_name,
             settings=cfg,
+            include_header=False,
+            caption_style="globeat",
         )

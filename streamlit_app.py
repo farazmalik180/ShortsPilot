@@ -223,7 +223,7 @@ def main() -> None:
                     "Topic prompt (optional)",
                     placeholder=(
                         "Leave blank for autonomous daily geography research, or enter a topic "
-                        "such as: Countries where almost everyone lives on one side"
+                        "such as: Who Makes More Per Person: USA or Switzerland?"
                     ),
                     key="topic_prompt",
                 )
@@ -235,7 +235,7 @@ def main() -> None:
                         key="run_mode",
                     )
                     allow_network = st.toggle(
-                        "Fetch live sources (Wikipedia, REST Countries)",
+                        "Fetch live sources (World Bank, Wikipedia, REST Countries)",
                         value=True,
                         key="allow_network",
                     )

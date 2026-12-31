@@ -59,4 +59,5 @@ def run_video_producer(
         chart_spec=script.chart_spec,
         output_dir=output_dir,
         settings=cfg,
+        demo_metrics=demo.metrics,
     )

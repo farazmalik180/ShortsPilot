@@ -65,5 +65,5 @@ Track progress across all phases. Update after each phase and commit with a clea
 ## Phase 9: Streamlit Studio & Geo Logue World-Facts Pivot
 - [x] Deploy `streamlit_app.py` (ShortsPilot Studio with passcode auth, topic prompt, rollout mode guardrails, run history & circuit-breaker console)
 - [x] Pivot niche cleanly to Geography / World Facts (`Geo Logue`-style formats, Wikipedia + REST Countries + verified offline seeds, `YOUTUBE_CATEGORY_ID="27"`)
-- [x] Replace terminal screen recording with multi-scene animated 9:16 Natural Earth vector maps (`assets/world_countries.geojson`, `tools/geo_visuals.py`, `assemble_geo_short_video()`) + Piper TTS caching & cleanly spelled speech-synced captions
+- [x] Replace terminal screen recording with multi-scene animated 9:16 3D curved-Earth country extrusion (`assets/world_countries.geojson`, `tools/geo_visuals.py`, `assemble_geo_short_video()`) in `@GlobeatMaps` style (flag-patterned rising 3D towers at true proportional scale, World Bank + REST Countries + Wikipedia fetchers, Piper TTS caching & cleanly spelled speech-synced captions)
 - [x] Re-verify full `ruff`, `mypy`, `pytest`, `evals`, regenerate `docs/assets/shortspilot-demo.gif` & `dashboard/summary.json`, commit & push
