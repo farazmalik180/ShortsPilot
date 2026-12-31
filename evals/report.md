@@ -1,6 +1,6 @@
 # ShortsPilot Evaluation Report
 
-Generated: 2026-12-31T17:04:27.572795+00:00
+Generated: 2026-12-31T22:12:09.352334+00:00
 **Overall Accuracy**: 7/7 cases matched expected gate verdict.
 
 | Case ID | Kind | Expected | Actual | Match | Orig | Acc | Risk | Tech | Reasons |

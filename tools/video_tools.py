@@ -79,31 +79,57 @@ def generate_metric_chart(
     return output_png
 
 
-def _save_globeat_caption_png(
-    text: str, out_png: Path, width: int = 1000, height: int = 190
+def _save_pro_caption_png(
+    words: list[str],
+    active_range: tuple[int, int],
+    out_png: Path,
+    width: int = 1000,
+    height: int = 180,
 ) -> Path:
-    """Render clean @GlobeatMaps bold outlined Shorts caption without a heavy background box."""
+    """Render 2-3 word Shorts caption with active spoken span highlighted in gold (#FACC15)."""
     img = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
-    font = _load_sans_font(46)
-    wrapped = "\n".join(textwrap.wrap(text.strip().upper(), width=26)[:2])
-    bbox = draw.multiline_textbbox(
-        (0, 0), wrapped, font=font, spacing=10, align="center", stroke_width=6
-    )
-    tw = bbox[2] - bbox[0]
-    th = bbox[3] - bbox[1]
-    tx = max(24, (width - tw) // 2 - bbox[0])
-    ty = max(16, (height - th) // 2 - bbox[1])
-    draw.multiline_text(
-        (tx, ty),
-        wrapped,
-        fill=(255, 255, 255, 255),
-        font=font,
-        spacing=10,
-        align="center",
-        stroke_width=6,
-        stroke_fill=(4, 9, 24, 245),
-    )
+    font = _load_sans_font(48)
+    upper_words = [w.upper() for w in words]
+    if not upper_words:
+        img.save(out_png)
+        return out_png
+
+    space_w = 18
+    word_boxes = [draw.textbbox((0, 0), w, font=font, stroke_width=7) for w in upper_words]
+    word_widths = [b[2] - b[0] for b in word_boxes]
+    total_w = sum(word_widths) + space_w * max(0, len(upper_words) - 1)
+    # Wrap cleanly onto 2 lines if total width exceeds safe area
+    if total_w > width - 80 and len(upper_words) >= 3:
+        mid = len(upper_words) // 2
+        lines = [(upper_words[:mid], 0), (upper_words[mid:], mid)]
+    else:
+        lines = [(upper_words, 0)]
+
+    line_h = 64
+    y_cursor = (height - line_h * len(lines)) // 2
+    for line_words, start_i in lines:
+        l_widths = [
+            draw.textbbox((0, 0), w, font=font, stroke_width=7)[2]
+            - draw.textbbox((0, 0), w, font=font, stroke_width=7)[0]
+            for w in line_words
+        ]
+        lw_total = sum(l_widths) + space_w * max(0, len(line_words) - 1)
+        x_cursor = max(32.0, (width - lw_total) * 0.5)
+        for j, (word, ww) in enumerate(zip(line_words, l_widths, strict=True)):
+            in_active = active_range[0] <= (start_i + j) < active_range[1]
+            col = (250, 204, 21, 255) if in_active else (255, 255, 255, 255)
+            draw.text(
+                (x_cursor, y_cursor),
+                word,
+                fill=col,
+                font=font,
+                stroke_width=7,
+                stroke_fill=(4, 9, 24, 250),
+            )
+            x_cursor += ww + space_w
+        y_cursor += line_h
+
     img.save(out_png)
     return out_png
 
@@ -297,22 +323,54 @@ def assemble_short_video(
             prev_label = next_label
             input_idx += 1
 
-        cap_y = cfg.VIDEO_HEIGHT - 440 if caption_style == "globeat" else cfg.VIDEO_HEIGHT - 330
-        for idx, cue in enumerate(caption_cues):
-            cap_fn = _save_globeat_caption_png if caption_style == "globeat" else _save_caption_png
-            cap_png = cap_fn(
-                cue.text, ov_path / f"cap_{idx}.png", width=cfg.VIDEO_WIDTH - 80, height=190
-            )
-            inputs.extend(["-i", str(cap_png)])
-            next_label = f"v{input_idx}"
-            s_t = min(cue.start_sec, max(0.0, duration - 0.1))
-            e_t = min(cue.end_sec, duration)
-            filter_parts.append(
-                f"[{prev_label}][{input_idx}:v]overlay=40:{cap_y}:"
-                f"enable='between(t,{s_t:.3f},{e_t:.3f})'[{next_label}]"
-            )
-            prev_label = next_label
-            input_idx += 1
+        cap_y = cfg.VIDEO_HEIGHT - 430 if caption_style == "globeat" else cfg.VIDEO_HEIGHT - 330
+        if caption_style == "globeat":
+            # Animate 2 highlight pulses per cue (halves FFmpeg overlay filters for speed)
+            sub_idx = 0
+            for cue in caption_cues:
+                words = [w for w in cue.text.split() if w.strip()]
+                if not words:
+                    continue
+                s_t = min(cue.start_sec, max(0.0, duration - 0.1))
+                e_t = min(cue.end_sec, duration)
+                span = max(0.24, e_t - s_t)
+                mid = len(words) // 2
+                pulses = [(0, len(words))] if len(words) <= 1 else [(0, mid), (mid, len(words))]
+                step_t = span / float(len(pulses))
+                for pi, active_span in enumerate(pulses):
+                    ws = s_t + pi * step_t
+                    we = min(e_t, s_t + (pi + 1) * step_t)
+                    cap_png = _save_pro_caption_png(
+                        words[:4],
+                        active_span,
+                        ov_path / f"cap_{sub_idx}.png",
+                        width=cfg.VIDEO_WIDTH - 80,
+                        height=180,
+                    )
+                    inputs.extend(["-i", str(cap_png)])
+                    next_label = f"v{input_idx}"
+                    filter_parts.append(
+                        f"[{prev_label}][{input_idx}:v]overlay=40:{cap_y}:"
+                        f"enable='between(t,{ws:.3f},{we:.3f})'[{next_label}]"
+                    )
+                    prev_label = next_label
+                    input_idx += 1
+                    sub_idx += 1
+        else:
+            for idx, cue in enumerate(caption_cues):
+                cap_png = _save_caption_png(
+                    cue.text, ov_path / f"cap_{idx}.png", width=cfg.VIDEO_WIDTH - 80, height=190
+                )
+                inputs.extend(["-i", str(cap_png)])
+                next_label = f"v{input_idx}"
+                s_t = min(cue.start_sec, max(0.0, duration - 0.1))
+                e_t = min(cue.end_sec, duration)
+                filter_parts.append(
+                    f"[{prev_label}][{input_idx}:v]overlay=40:{cap_y}:"
+                    f"enable='between(t,{s_t:.3f},{e_t:.3f})'[{next_label}]"
+                )
+                prev_label = next_label
+                input_idx += 1
 
         filter_complex = ";".join(filter_parts)
         cmd = [
@@ -386,6 +444,11 @@ def assemble_geo_short_video(
     """Assemble multi-scene animated 3D country extrusion Short (@GlobeatMaps style)."""
     import wave
 
+    from tools.audio_sfx import (
+        mix_narration_and_sfx,
+        synthesize_pro_soundtrack,
+        trim_wav_silence,
+    )
     from tools.geo_visuals import render_globeat_scene_clip
     from tools.stt_provider import get_stt_provider
     from tools.tts_provider import FallbackSpeechProvider, get_tts_provider
@@ -413,7 +476,9 @@ def assemble_geo_short_video(
     seg_wavs: list[Path] = []
     seg_clips: list[Path] = []
     all_cues: list[CaptionCue] = []
+    beat_times_sec: list[float] = []
     cursor_sec = 0.0
+    prev_primary = ""
     tts_backend = "piper"
 
     with tempfile.TemporaryDirectory(prefix="sp_geo_") as tmp_dir:
@@ -421,10 +486,12 @@ def assemble_geo_short_video(
         for idx, seg in enumerate(segments):
             wav_file = tmp_path / f"seg_{idx}.wav"
             if isinstance(tts, FallbackSpeechProvider):
-                est = max(5.0, min(14.0, float(getattr(seg, "estimated_seconds", 6.0))))
+                est = max(4.5, min(12.0, float(getattr(seg, "estimated_seconds", 5.5))))
                 tts_res = tts.synthesize(seg.spoken_text, wav_file, min_duration_sec=est)
+                seg_dur = tts_res.duration_sec
             else:
                 tts_res = tts.synthesize(seg.spoken_text, wav_file)
+                seg_dur = max(2.2, trim_wav_silence(wav_file))
             tts_backend = tts_res.backend
 
             seg_cues = stt.align_captions(wav_file, seg.spoken_text)
@@ -440,9 +507,8 @@ def assemble_geo_short_video(
             hi_countries = list(getattr(seg, "highlight_countries", []) or [])
             if not hi_countries and default_countries:
                 hi_countries = [default_countries[idx % len(default_countries)]]
-            # Keep featured neighbor countries visible in 3D alongside primary tower
             for dc in default_countries:
-                if dc not in hi_countries and len(hi_countries) < 5:
+                if dc not in hi_countries and len(hi_countries) < 6:
                     hi_countries.append(dc)
 
             stat_callout = str(getattr(seg, "stat_callout", "") or "")
@@ -450,20 +516,23 @@ def assemble_geo_short_video(
             scene_mp4 = tmp_path / f"scene_{idx}.mp4"
             render_globeat_scene_clip(
                 output_mp4=scene_mp4,
-                duration_sec=tts_res.duration_sec,
+                duration_sec=seg_dur,
                 highlight_countries=hi_countries,
                 hook_eyebrow=title,
                 country_title=primary_label,
                 stat_callout=stat_callout,
                 accent_color=accent_palette[idx % len(accent_palette)],
                 country_values=country_values,
+                prev_country=prev_primary,
                 fps=cfg.VIDEO_FPS,
                 width=cfg.VIDEO_WIDTH,
                 height=cfg.VIDEO_HEIGHT,
             )
+            beat_times_sec.append(cursor_sec)
+            prev_primary = primary_label
             seg_wavs.append(wav_file)
             seg_clips.append(scene_mp4)
-            cursor_sec += tts_res.duration_sec
+            cursor_sec += seg_dur
 
         raw_wav = output_dir / "narration_raw.wav"
         with wave.open(str(raw_wav), "wb") as out_wf:
@@ -472,6 +541,19 @@ def assemble_geo_short_video(
                     if idx == 0:
                         out_wf.setparams(in_wf.getparams())
                     out_wf.writeframes(in_wf.readframes(in_wf.getnframes()))
+
+        # Layer procedural pulse + synced riser chimes under speech cleanly
+        norm_speech_wav = normalize_audio_lufs(
+            raw_wav, tmp_path / "speech_norm.wav", cfg.TARGET_LUFS
+        )
+        sfx_wav = synthesize_pro_soundtrack(
+            duration_sec=max(1.0, cursor_sec),
+            beat_times_sec=beat_times_sec,
+            output_wav=tmp_path / "sfx_bed.wav",
+        )
+        final_audio_wav = mix_narration_and_sfx(
+            norm_speech_wav, sfx_wav, output_dir / "narration_sfx_mix.wav"
+        )
 
         concat_list = tmp_path / "scenes.txt"
         concat_list.write_text(
@@ -505,7 +587,7 @@ def assemble_geo_short_video(
             title=title,
             format_label=format_label,
             demo_video_path=merged_scenes_mp4,
-            narration_wav_path=raw_wav,
+            narration_wav_path=final_audio_wav,
             caption_cues=all_cues,
             chart_spec=None,
             output_dir=output_dir,

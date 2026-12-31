@@ -1,6 +1,6 @@
 {
   "project": "ShortsPilot",
-  "generated_at": "2026-12-31T17:07:00.103586+00:00",
+  "generated_at": "2026-12-31T22:16:02.835573+00:00",
   "timezone": "Asia/Karachi",
   "publish_time": "19:00",
   "mode": "dry_run",
@@ -18,7 +18,7 @@
   },
   "runs": [
     {
-      "run_date": "2026-12-31",
+      "run_date": "2027-01-01",
       "mode": "dry_run",
       "status": "completed",
       "topic": "Who Makes More Per Person: USA or Switzerland?",

@@ -31,8 +31,8 @@ def build_metadata_specialist_agent(settings: Settings | None = None) -> Agent:
         role="Geography Shorts Metadata Specialist",
         goal="Craft curiosity-driven, honest Shorts titles, source-linked descriptions, and tags.",
         backstory=(
-            "You write clean, engaging geography titles like Geo Logue without clickbait, "
-            "always citing Wikipedia/REST Countries sources and setting disclosure flags."
+            "You write clean @GlobeatMaps-style titles without clickbait, citing World Bank, "
+            "Wikipedia, or REST Countries sources and setting disclosure flags."
         ),
         tools=[generate_honest_metadata_tool],
         settings=settings,

@@ -1,9 +1,10 @@
-"""3D curved-Earth country extrusion & flag-patterned infographic renderer (@GlobeatMaps style)."""
+"""3D satellite-Earth country extrusion & flag-patterned infographic engine (@GlobeatMaps style)."""
 
 from __future__ import annotations
 
 import json
 import math
+import re
 import subprocess
 from functools import lru_cache
 from pathlib import Path
@@ -13,7 +14,9 @@ import imageio_ffmpeg
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-_GEOJSON_PATH = Path(__file__).resolve().parents[1] / "assets" / "world_countries.geojson"
+_ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets"
+_GEOJSON_PATH = _ASSETS_DIR / "world_countries.geojson"
+_EARTH_TEX_PATH = _ASSETS_DIR / "earth_bluemarble.jpg"
 
 _COUNTRY_ALIASES: dict[str, str] = {
     "usa": "United States of America",
@@ -29,7 +32,7 @@ _COUNTRY_ALIASES: dict[str, str] = {
 }
 
 # Authentic flag specs:
-# (style, [colors]) where style in {"h", "v", "disc", "cross", "canton_stars", "pak", "turkey"}
+# (style, [colors]) where style in {"h", "v", "disc", "cross", "canton_stars", "pak"}
 _FLAG_SPECS: dict[str, tuple[str, list[str]]] = {
     "Italy": ("v", ["#009246", "#F8FAFC", "#CE2B37"]),
     "France": ("v", ["#0055A4", "#F8FAFC", "#EF4135"]),
@@ -65,6 +68,8 @@ _FLAG_SPECS: dict[str, tuple[str, list[str]]] = {
     "Indonesia": ("h", ["#CE1126", "#F8FAFC"]),
     "Niger": ("h", ["#E05206", "#F8FAFC", "#0DB02B"]),
 }
+
+_PERSP_K = 0.36
 
 
 def _hex_to_rgb(h: str) -> tuple[int, int, int]:
@@ -139,7 +144,6 @@ def _load_world_features() -> list[dict[str, Any]]:
                 slim_rings.append(reduced)
         if not slim_rings:
             continue
-        # Use largest mainland polygon (avoids overseas territories skewing France/USA camera)
         main_ring = max(slim_rings, key=_ring_area)
         mxs = [p[0] for p in main_ring]
         mys = [p[1] for p in main_ring]
@@ -155,6 +159,14 @@ def _load_world_features() -> list[dict[str, Any]]:
             }
         )
     return out
+
+
+@lru_cache(maxsize=1)
+def _load_earth_texture() -> np.ndarray | None:
+    if not _EARTH_TEX_PATH.exists():
+        return None
+    with Image.open(_EARTH_TEX_PATH) as img:
+        return np.asarray(img.convert("RGB"), dtype=np.uint8)
 
 
 def _iter_rings(geometry: dict[str, Any]) -> list[list[tuple[float, float]]]:
@@ -189,7 +201,6 @@ def _canonical_match(feature: dict[str, Any], targets: list[str]) -> str | None:
 
 
 def _planet_ellipse_box(width: int, height: int) -> tuple[int, int, int, int]:
-    """Return bounding box for the curved Earth disc in the lower 66% of the canvas."""
     cx = width * 0.5
     rx = width * 1.15
     top_y = height * 0.34
@@ -199,44 +210,90 @@ def _planet_ellipse_box(width: int, height: int) -> tuple[int, int, int, int]:
 
 @lru_cache(maxsize=4)
 def _space_horizon_backdrop(width: int, height: int) -> Image.Image:
-    """Create cached starry space sky + crisp curved Earth ocean disc (clipped properly)."""
-    # Deep starry sky everywhere first
+    """Create cached starry space sky + curved Earth horizon ring."""
     arr = np.zeros((height, width, 3), dtype=np.uint8)
     y = np.linspace(0.0, 1.0, height, dtype=np.float32)[:, None]
-    arr[:, :, 0] = (4 + 8 * y).astype(np.uint8)
-    arr[:, :, 1] = (9 + 18 * y).astype(np.uint8)
-    arr[:, :, 2] = (26 + 44 * y).astype(np.uint8)
+    arr[:, :, 0] = (4 + 6 * y).astype(np.uint8)
+    arr[:, :, 1] = (9 + 15 * y).astype(np.uint8)
+    arr[:, :, 2] = (24 + 40 * y).astype(np.uint8)
 
-    img = Image.fromarray(arr, mode="RGB")
+    img = Image.fromarray(arr)
     draw = ImageDraw.Draw(img)
 
-    # Deterministic starfield in upper sky above the horizon
     rng = np.random.default_rng(42)
-    star_xs = rng.integers(10, width - 10, size=90)
-    star_ys = rng.integers(10, int(height * 0.42), size=90)
+    star_xs = rng.integers(10, width - 10, size=95)
+    star_ys = rng.integers(10, int(height * 0.42), size=95)
     for sx, sy in zip(star_xs, star_ys, strict=True):
         rad = int(rng.choice([1, 1, 2]))
-        bright = int(rng.integers(150, 240))
+        bright = int(rng.integers(155, 245))
         draw.ellipse(
             [int(sx) - rad, int(sy) - rad, int(sx) + rad, int(sy) + rad],
             fill=(bright, bright, 255),
         )
 
-    # Curved Earth disc with subtle atmospheric halo around rim
     ebox = _planet_ellipse_box(width, height)
-    halo_box = (ebox[0] - 8, ebox[1] - 8, ebox[2] + 8, ebox[3] + 8)
-    draw.ellipse(halo_box, fill=(24, 118, 175))
-    draw.ellipse(ebox, fill=(10, 40, 78), outline=(56, 189, 248), width=5)
+    halo_box = (ebox[0] - 10, ebox[1] - 10, ebox[2] + 10, ebox[3] + 10)
+    draw.ellipse(halo_box, fill=(22, 118, 178))
+    draw.ellipse(ebox, fill=(10, 38, 76), outline=(72, 202, 255), width=5)
     return img
 
 
 @lru_cache(maxsize=4)
 def _planet_clip_mask(width: int, height: int) -> Image.Image:
-    """Alpha mask matching the exact interior of the curved Earth disc."""
     mask = Image.new("L", (width, height), 0)
     mdraw = ImageDraw.Draw(mask)
     mdraw.ellipse(_planet_ellipse_box(width, height), fill=255)
     return mask
+
+
+@lru_cache(maxsize=4)
+def _warp_grid(width: int, height: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, int, int]:
+    """Precompute third-res inverse perspective grid for crisp, fast Blue Marble warping."""
+    gw = max(140, width // 3)
+    gh = max(240, height // 3)
+    xs = np.linspace(0.0, float(width - 1), gw, dtype=np.float32)
+    ys = np.linspace(0.0, float(height - 1), gh, dtype=np.float32)
+    px_g, py_g = np.meshgrid(xs, ys)
+
+    y0 = height * 0.74
+    hy = height * 0.25
+    t = (y0 - py_g) / hy
+    valid = (t < (1.0 / _PERSP_K) - 0.12) & (py_g >= height * 0.335)
+    denom_t = np.where(valid, np.maximum(0.14, 1.0 - _PERSP_K * t), 1.0)
+    dy_g = np.where(valid, t / denom_t, 0.0)
+    scale_g = 1.0 / np.maximum(0.45, 1.0 + _PERSP_K * dy_g)
+    return px_g, dy_g, scale_g, gw, gh
+
+
+def _warp_satellite_earth(
+    cx: float,
+    cy: float,
+    span_lon: float,
+    width: int,
+    height: int,
+) -> Image.Image | None:
+    """Warp public-domain NASA Blue Marble texture cleanly onto the tilted globe."""
+    tex = _load_earth_texture()
+    if tex is None:
+        return None
+    th, tw, _ = tex.shape
+    px_g, dy_g, scale_g, gw, gh = _warp_grid(width, height)
+    cos_lat = max(0.38, math.cos(math.radians(max(-60.0, min(60.0, cy)))))
+    dx_g = (px_g - width * 0.5) / (width * 0.85 * scale_g)
+    lon_g = ((cx + dx_g * max(10.0, span_lon) + 180.0) % 360.0) / 360.0
+    lat_g = np.clip(cy + dy_g * max(10.0, span_lon) * cos_lat, -89.5, 89.5)
+    u = np.clip((lon_g * (tw - 1)).astype(np.int32), 0, tw - 1)
+    v = np.clip(((90.0 - lat_g) / 180.0 * (th - 1)).astype(np.int32), 0, th - 1)
+
+    warped = tex[v, u].astype(np.float32)
+    # Atmospheric limb haze near distant horizon (dy_g > 1.0)
+    haze = np.clip((dy_g - 0.85) * 0.28, 0.0, 0.55)[:, :, None]
+    atm_rgb = np.array([42.0, 125.0, 198.0], dtype=np.float32)
+    warped = warped * (1.0 - haze) + atm_rgb * haze
+    # Slight cinematic contrast boost for deep Blue Marble richness
+    warped = np.clip(warped * 0.94, 0, 255).astype(np.uint8)
+    small = Image.fromarray(warped)
+    return small.resize((width, height), Image.Resampling.BILINEAR)
 
 
 def _project_tilted_globe(
@@ -248,19 +305,18 @@ def _project_tilted_globe(
     width: int,
     height: int,
 ) -> tuple[float, float]:
-    """Project (lon, lat) onto tilted perspective planet surface centered cleanly on (cx, cy)."""
+    """Exact projective forward map matching `_warp_satellite_earth`."""
     dx = (lon - cx) / max(10.0, span_lon)
     cos_lat = max(0.38, math.cos(math.radians(max(-60.0, min(60.0, cy)))))
     dy = (lat - cy) / (max(10.0, span_lon) * cos_lat)
-    # Perspective convergence toward Earth horizon
-    depth = max(0.30, min(1.55, 1.0 - dy * 0.42))
-    px = width * 0.5 + dx * width * 0.85 * depth
-    py = height * 0.72 - dy * height * 0.24 * depth
+    denom = max(0.45, 1.0 + _PERSP_K * dy)
+    scale = 1.0 / denom
+    px = width * 0.5 + dx * width * 0.85 * scale
+    py = height * 0.74 - dy * height * 0.25 * scale
     return (px, py)
 
 
 def _paint_flag_pattern(img: Image.Image, flag_spec: tuple[str, list[str]]) -> None:
-    """Paint recognizable flag pattern inside rectangular image."""
     w, h = img.size
     style, colors = flag_spec
     rgbs = [_hex_to_rgb(c) for c in colors] or [(56, 189, 248)]
@@ -292,7 +348,6 @@ def _paint_flag_pattern(img: Image.Image, flag_spec: tuple[str, list[str]]) -> N
         draw.rectangle([w // 2 - bar, 0, w // 2 + bar, h], fill=rgbs[1])
         draw.rectangle([0, h // 2 - bar, w, h // 2 + bar], fill=rgbs[1])
     elif style == "canton_stars":
-        # Top/main color fill with stripes (if >2 colors) and contrasting top-left canton
         draw.rectangle([0, 0, w, h], fill=rgbs[0])
         if len(rgbs) >= 3 and rgbs[0] != rgbs[1]:
             stripe_h = max(3, h // 7)
@@ -304,7 +359,7 @@ def _paint_flag_pattern(img: Image.Image, flag_spec: tuple[str, list[str]]) -> N
         star_col = rgbs[-1] if rgbs[0] == rgbs[1] else (248, 250, 252)
         sr = max(2, min(cw, ch) // 7)
         draw.ellipse([cw // 2 - sr, ch // 2 - sr, cw // 2 + sr, ch // 2 + sr], fill=star_col)
-    else:  # horizontal bands
+    else:
         n = len(rgbs)
         sh = h / float(n)
         for i, col in enumerate(rgbs):
@@ -316,7 +371,6 @@ def _draw_flag_top_cap(
     ring_pts_list: list[list[tuple[float, float]]],
     flag_spec: tuple[str, list[str]],
 ) -> None:
-    """Clip national flag pattern inside extruded top polygon cap + crisp white outline."""
     all_x = [p[0] for pts in ring_pts_list for p in pts]
     all_y = [p[1] for pts in ring_pts_list for p in pts]
     if not all_x:
@@ -368,6 +422,43 @@ def _draw_outlined_text(
     )
 
 
+def _interpolate_stat_callout(stat_callout: str, t_rise: float) -> str:
+    """Animate numbers smoothly upward from 0 -> target during the 3D tower climb."""
+    if not stat_callout or t_rise >= 0.999:
+        return stat_callout
+
+    def _repl(match: re.Match[str]) -> str:
+        raw = match.group(0)
+        has_comma = "," in raw
+        clean = raw.replace(",", "")
+        try:
+            target = float(clean)
+        except ValueError:
+            return raw
+        val = target * t_rise
+        if "." in clean:
+            decs = len(clean.split(".", 1)[1])
+            formatted = f"{val:,.{decs}f}" if has_comma else f"{val:.{decs}f}"
+            return formatted
+        iv = int(round(val))
+        return f"{iv:,}" if has_comma else str(iv)
+
+    return re.sub(r"\d[\d,]*(?:\.\d+)?", _repl, stat_callout)
+
+
+def _resolve_camera_target(
+    features: list[dict[str, Any]], target_name: str
+) -> tuple[float, float, float]:
+    feat = next((f for f in features if _match_single(f, target_name)), None)
+    if feat is not None:
+        return (
+            float(feat["cx"]),
+            float(feat["cy"]),
+            max(22.0, min(56.0, float(feat["span_x"]) * 1.85)),
+        )
+    return 12.0, 24.0, 68.0
+
+
 def render_globeat_frame(
     *,
     highlight_countries: list[str],
@@ -378,29 +469,37 @@ def render_globeat_frame(
     country_values: dict[str, float] | None = None,
     rise_progress: float = 1.0,
     camera_zoom: float = 1.0,
+    prev_country: str = "",
+    cam_t: float = 1.0,
     width: int = 1080,
     height: int = 1920,
 ) -> Image.Image:
-    """Render a 3D curved-Earth country extrusion frame in @GlobeatMaps style."""
+    """Render a 3D satellite-Earth country extrusion frame in @GlobeatMaps style."""
     sky_backdrop = _space_horizon_backdrop(width, height).copy()
     targets = [c.strip() for c in highlight_countries if c.strip()]
     primary_name = targets[0] if targets else ""
     features = _load_world_features()
 
-    # Always focus camera on highlight_countries[0] specifically
-    primary_feat = next((f for f in features if _match_single(f, primary_name)), None)
-    if primary_feat is not None:
-        cx = float(primary_feat["cx"])
-        cy = float(primary_feat["cy"])
-        base_span = max(22.0, min(58.0, float(primary_feat["span_x"]) * 1.85))
+    cx1, cy1, span1 = _resolve_camera_target(features, primary_name)
+    if prev_country and prev_country.lower() != primary_name.lower() and cam_t < 1.0:
+        cx0, cy0, span0 = _resolve_camera_target(features, prev_country)
+        # Smooth ease-in-out glide across neighboring nations
+        e = cam_t * cam_t * (3.0 - 2.0 * cam_t)
+        cx = cx0 + (cx1 - cx0) * e
+        cy = cy0 + (cy1 - cy0) * e
+        base_span = span0 + (span1 - span0) * e
     else:
-        cx, cy, base_span = 12.0, 24.0, 72.0
+        cx, cy, base_span = cx1, cy1, span1
 
     span_lon = base_span / max(0.85, camera_zoom)
 
     val_map = {k.lower(): max(1.0, float(v)) for k, v in (country_values or {}).items() if v > 0}
     max_val = max(val_map.values(), default=100.0)
-    max_tower_px = height * 0.30
+    max_tower_px = height * 0.24
+
+    # Compute rank order (#1..#N) if country_values available
+    sorted_ranks = sorted(val_map.items(), key=lambda kv: kv[1], reverse=True)
+    rank_lookup = {name: idx + 1 for idx, (name, _) in enumerate(sorted_ranks)}
 
     projected_items: list[
         tuple[float, dict[str, Any], str | None, list[list[tuple[float, float]]]]
@@ -433,19 +532,29 @@ def render_globeat_frame(
 
     projected_items.sort(key=lambda item: item[0])
 
-    # Render flat Earth landmasses clipped inside curved planet disc (never leaking into space)
-    land_layer = sky_backdrop.copy()
-    ldraw = ImageDraw.Draw(land_layer)
-    for _, _feat, _, proj_rings in projected_items:
-        for pts in proj_rings:
-            if len(pts) >= 3:
-                ldraw.polygon(pts, fill=(32, 74, 52), outline=(62, 110, 84))
-
+    # Composite real warped NASA Blue Marble satellite Earth inside curved planet disc
+    earth_img = _warp_satellite_earth(cx, cy, span_lon, width, height)
     canvas = sky_backdrop.copy()
-    canvas.paste(land_layer, (0, 0), _planet_clip_mask(width, height))
+    if earth_img is not None:
+        canvas.paste(earth_img, (0, 0), _planet_clip_mask(width, height))
+        edraw = ImageDraw.Draw(canvas)
+        for _, _feat, _, proj_rings in projected_items:
+            for pts in proj_rings:
+                if len(pts) >= 3:
+                    clipped = [(px, max(height * 0.36, py)) for px, py in pts]
+                    edraw.line(clipped + [clipped[0]], fill=(140, 185, 205), width=1)
+    else:
+        land_layer = sky_backdrop.copy()
+        ldraw = ImageDraw.Draw(land_layer)
+        for _, _feat, _, proj_rings in projected_items:
+            for pts in proj_rings:
+                if len(pts) >= 3:
+                    ldraw.polygon(pts, fill=(32, 74, 52), outline=(62, 110, 84))
+        canvas.paste(land_layer, (0, 0), _planet_clip_mask(width, height))
+
     draw = ImageDraw.Draw(canvas)
 
-    # Render extruded 3D country prisms back-to-front (higher foreground rises cleanly in front)
+    # Render extruded 3D country prisms back-to-front with ground shadow & scale tiers
     for _, feat, matched_key, proj_rings in projected_items:
         feat_name = str(feat["name"])
         feat_nl = feat_name.lower()
@@ -458,7 +567,6 @@ def render_globeat_frame(
             continue
 
         if val is not None:
-            # Strict one-true-scale height across all countries in the comparison
             scale_factor = rise_progress if is_primary else 1.0
             tower_h = max(26.0, max_tower_px * (val / max_val)) * scale_factor
         elif is_primary:
@@ -466,13 +574,18 @@ def render_globeat_frame(
         else:
             tower_h = max(24.0, max_tower_px * 0.45) * rise_progress
 
+        # Soft ground shadow under tower footprint
+        for pts in proj_rings:
+            if len(pts) >= 3:
+                shadow_pts = [(px + 12, py + 9) for px, py in pts]
+                draw.polygon(shadow_pts, fill=(8, 18, 36))
+
         flag_spec = _flag_for_country(feat_name, fallback_accent=accent_color)
         side_rgbs = [_hex_to_rgb(c) for c in flag_spec[1]] or [(56, 189, 248)]
         sat_rgbs = [c for c in side_rgbs if min(c) < 220] or side_rgbs
         wall_lit = _darken(sat_rgbs[0], 0.58)
         wall_shade = _darken(sat_rgbs[-1], 0.42)
 
-        # Draw vertical 3D side walls with directional shading
         for pts in proj_rings:
             if len(pts) < 3:
                 continue
@@ -490,29 +603,39 @@ def render_globeat_frame(
                     base_wall = side_rgbs[col_i]
                     if min(base_wall) >= 220:
                         base_wall = (210, 218, 228)
-                    col = _darken(base_wall, 0.56 if x1 >= x0 else 0.42)
+                    col = _darken(base_wall, 0.58 if x1 >= x0 else 0.42)
                 elif flag_spec[0] == "pak":
                     frac = ((x0 + x1) * 0.5 - min_rx) / span_rx
                     base_wall = side_rgbs[0] if frac < 0.22 else side_rgbs[1]
                     if min(base_wall) >= 220:
                         base_wall = (210, 218, 228)
-                    col = _darken(base_wall, 0.58 if x1 >= x0 else 0.44)
+                    col = _darken(base_wall, 0.60 if x1 >= x0 else 0.44)
                 else:
                     col = wall_lit if x1 >= x0 else wall_shade
                 draw.polygon(
                     [(x0, y0), (x1, y1), (x1, y1 - tower_h), (x0, y0 - tower_h)],
                     fill=col,
                 )
+                # Subtle horizontal measurement tier ticks every 46px along vertical extrusion
+                tier_h = 46.0
+                num_tiers = int(tower_h // tier_h)
+                for ti in range(1, num_tiers + 1):
+                    off_y = ti * tier_h
+                    draw.line(
+                        [(x0, y0 - off_y), (x1, y1 - off_y)],
+                        fill=(12, 22, 42),
+                        width=2,
+                    )
 
-        # Draw crisp flag-patterned top cap
         top_rings = [[(px, py - tower_h) for px, py in pts] for pts in proj_rings]
         _draw_flag_top_cap(canvas, top_rings, flag_spec)
         draw = ImageDraw.Draw(canvas)
 
-    # Top @GlobeatMaps HUD typography
+    # Top @GlobeatMaps HUD typography + optional rank badge
     eyebrow_font = _load_font(28)
-    title_font = _load_font(70)
+    title_font = _load_font(68)
     stat_font = _load_font(44)
+    rank_font = _load_font(30)
 
     if hook_eyebrow:
         _draw_outlined_text(
@@ -524,7 +647,12 @@ def render_globeat_frame(
             stroke_width=3,
         )
 
-    display_country = (country_title or primary_name or "WORLD MAP").upper()[:24]
+    display_country = (country_title or primary_name or "WORLD MAP").upper()[:22]
+    primary_feat = next((f for f in features if _match_single(f, primary_name)), None)
+    rank_num = rank_lookup.get(primary_name.lower())
+    if not rank_num and primary_feat is not None:
+        rank_num = rank_lookup.get(str(primary_feat["name"]).lower())
+
     _draw_outlined_text(
         draw,
         (width * 0.5, height * 0.092),
@@ -533,6 +661,16 @@ def render_globeat_frame(
         fill=(248, 250, 252),
         stroke_width=5,
     )
+
+    if rank_num:
+        badge_txt = f"#{rank_num}"
+        t_box = draw.textbbox(
+            (width * 0.5, height * 0.092), display_country, font=title_font, anchor="ma"
+        )
+        rx = min(width - 96, int(t_box[2]) + 18)
+        ry = int(height * 0.096)
+        draw.rounded_rectangle([rx, ry, rx + 72, ry + 44], radius=12, fill=(250, 204, 21))
+        draw.text((rx + 36, ry + 22), badge_txt, font=rank_font, fill=(10, 15, 30), anchor="mm")
 
     if stat_callout:
         callout_txt = stat_callout.upper()[:34]
@@ -605,15 +743,17 @@ def render_globeat_scene_clip(
     stat_callout: str = "",
     accent_color: str = "#38bdf8",
     country_values: dict[str, float] | None = None,
+    prev_country: str = "",
     fps: int = 30,
     width: int = 1080,
     height: int = 1920,
 ) -> Path:
-    """Render an animated 3D rising country tower beat directly into an H.264 MP4 clip."""
+    """Render smooth camera fly-over, rising 3D tower, and ticking stat counter into MP4."""
     output_mp4.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
     total_frames = max(15, int(round(duration_sec * fps)))
     rise_frames = max(8, min(total_frames, int(round(fps * 1.15))))
+    fly_frames = max(6, min(total_frames, int(round(fps * 0.72))))
 
     cmd = [
         ffmpeg_exe,
@@ -644,24 +784,34 @@ def render_globeat_scene_clip(
         cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE
     )
     assert proc.stdin is not None
+    last_bytes: bytes | None = None
     try:
         for i in range(total_frames):
             t_rise = min(1.0, (i + 1) / float(rise_frames))
-            rise = 0.16 + 0.84 * (1.0 - (1.0 - t_rise) ** 3)
-            zoom = 0.96 + 0.10 * (i / float(max(1, total_frames - 1)))
+            rise_eased = 1.0 - (1.0 - t_rise) ** 3
+            rise = 0.16 + 0.84 * rise_eased
+            cam_t = min(1.0, (i + 1) / float(fly_frames))
+            zoom = 0.96 + 0.08 * max(rise_eased, cam_t)
+            if t_rise >= 1.0 and cam_t >= 1.0 and last_bytes is not None:
+                proc.stdin.write(last_bytes)
+                continue
+            live_stat = _interpolate_stat_callout(stat_callout, rise_eased)
             frame = render_globeat_frame(
                 highlight_countries=highlight_countries,
                 hook_eyebrow=hook_eyebrow,
                 country_title=country_title,
-                stat_callout=stat_callout,
+                stat_callout=live_stat,
                 accent_color=accent_color,
                 country_values=country_values,
                 rise_progress=rise,
                 camera_zoom=zoom,
+                prev_country=prev_country,
+                cam_t=cam_t,
                 width=width,
                 height=height,
             )
-            proc.stdin.write(frame.tobytes())
+            last_bytes = frame.tobytes()
+            proc.stdin.write(last_bytes)
         proc.stdin.close()
     except BrokenPipeError:
         pass
