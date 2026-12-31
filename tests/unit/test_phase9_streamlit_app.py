@@ -1,10 +1,11 @@
-"""AppTest verification for streamlit_app.py (Studio, prompt form, upload checklist guard)."""
+"""AppTest verification for minimal single-prompt ShortsPilot Copilot."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from unittest.mock import patch
 
+from pytest import MonkeyPatch
 from streamlit.testing.v1 import AppTest
 
 from models.schemas import GateDecision, PipelineFlowState, PublishReceipt
@@ -12,24 +13,28 @@ from models.schemas import GateDecision, PipelineFlowState, PublishReceipt
 _APP_PATH = Path(__file__).resolve().parents[2] / "streamlit_app.py"
 
 
-def test_streamlit_studio_renders_and_enforces_upload_confirmation() -> None:
+def test_copilot_has_only_one_prompt_and_submit_button(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_PASSCODE", raising=False)
     at = AppTest.from_file(_APP_PATH, default_timeout=20).run()
+
     assert not at.exception
-    assert at.title[0].value == "ShortsPilot Studio"
+    assert at.title[0].value == "ShortsPilot Copilot"
+    assert len(at.tabs) == 0
+    assert len(at.segmented_control) == 0
+    assert len(at.toggle) == 0
+    assert len(at.checkbox) == 0
+    assert len(at.text_area) == 1
+    assert len(at.form_submit_button) == 1
 
-    # Attempting private_upload without confirming pre-live checklist shows error
-    at.segmented_control(key="run_mode").set_value("private_upload")
-    at.text_area(key="topic_prompt").set_value("Countries Where Almost Everyone Lives on One Side")
-    at.form_submit_button[0].click().run()
-    assert not at.exception
-    assert at.error
 
+def test_copilot_runs_and_reports_upload(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.delenv("APP_PASSCODE", raising=False)
+    monkeypatch.setenv("COPILOT_MODE", "live")
 
-def test_streamlit_studio_runs_prompt_in_dry_run_mode() -> None:
     fake_state = PipelineFlowState(
-        run_id="run_test_st",
+        run_id="run_test_copilot",
         run_date="2026-12-31",
-        mode="dry_run",
+        mode="live",
         gate=GateDecision(
             passed=True,
             originality_score=0.95,
@@ -38,15 +43,20 @@ def test_streamlit_studio_runs_prompt_in_dry_run_mode() -> None:
             tech_score=1.0,
             reasons=[],
         ),
-        publish=PublishReceipt(action="dry_run", privacy_status="private"),
+        publish=PublishReceipt(
+            action="scheduled_live",
+            youtube_video_id="yt12345",
+            privacy_status="private",
+            publish_at="2027-01-01T14:00:00Z",
+        ),
     )
 
     with patch("flows.daily_pipeline.run_daily_pipeline", return_value=fake_state) as mock_run:
         at = AppTest.from_file(_APP_PATH, default_timeout=20).run()
-        at.text_area(key="topic_prompt").set_value("Why 95% of Egypt Lives Along the Nile")
+        at.text_area(key="topic_prompt").set_value("Who Makes More Per Person: USA or Switzerland?")
         at.form_submit_button[0].click().run()
 
     assert not at.exception
     assert mock_run.called
-    assert at.metric[0].value == "PASS"
-    assert at.metric[4].value == "dry_run"
+    assert mock_run.call_args.kwargs["settings"].MODE.value == "live"
+    assert at.success
