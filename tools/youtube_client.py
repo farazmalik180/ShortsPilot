@@ -6,7 +6,7 @@ import json
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 from zoneinfo import ZoneInfo
 
 import structlog
@@ -212,14 +212,20 @@ class YouTubeClient:
                 notes="Dry-run mode: skipped YouTube upload.",
             )
 
-        # Enforce explicit privacyStatus="private" always; set publishAt only in LIVE mode
+        immediate_public = (
+            self.settings.MODE == RunMode.LIVE and self.settings.YOUTUBE_IMMEDIATE_PUBLIC
+        )
+        privacy: Literal["private", "public"] = "public" if immediate_public else "private"
+        effective_publish_at = (
+            publish_at if (self.settings.MODE == RunMode.LIVE and not immediate_public) else ""
+        )
         status_body: dict[str, Any] = {
-            "privacyStatus": "private",
+            "privacyStatus": privacy,
             "selfDeclaredMadeForKids": False,
             "containsSyntheticMedia": bool(metadata.contains_synthetic_media),
         }
-        if self.settings.MODE == RunMode.LIVE:
-            status_body["publishAt"] = publish_at
+        if effective_publish_at:
+            status_body["publishAt"] = effective_publish_at
 
         body = {
             "snippet": {
@@ -286,23 +292,25 @@ class YouTubeClient:
                 video_id=video_db_id,
                 youtube_video_id=yt_id,
                 mode=self.settings.MODE.value,
-                privacy_status="private",
-                publish_at=publish_at if self.settings.MODE == RunMode.LIVE else "",
+                privacy_status=privacy,
+                publish_at=effective_publish_at,
                 contains_synthetic_media=metadata.contains_synthetic_media,
-                reconciled_status="private",
+                reconciled_status=privacy,
             )
         )
         session.flush()
-        logger.info("youtube_upload_complete", youtube_video_id=yt_id, action=action)
+        logger.info(
+            "youtube_upload_complete", youtube_video_id=yt_id, action=action, privacy=privacy
+        )
 
         return PublishReceipt(
             action=action,  # type: ignore[arg-type]
             youtube_video_id=yt_id,
-            privacy_status="private",
-            publish_at=publish_at if self.settings.MODE == RunMode.LIVE else "",
+            privacy_status=privacy,
+            publish_at=effective_publish_at,
             contains_synthetic_media=metadata.contains_synthetic_media,
             reconciled=False,
             # Current YouTube Data API v3 dedicated bucket: 1 unit per videos.insert
             quota_units_used=1,
-            notes=f"Uploaded via videos.insert ({action}).",
+            notes=f"Uploaded via videos.insert ({action}, privacy={privacy}).",
         )

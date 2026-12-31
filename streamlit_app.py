@@ -53,20 +53,28 @@ def _hydrate_secrets() -> tuple[Path, Path]:
     return runtime_root, token_path
 
 
-def _resolve_copilot_mode(token_path: Path) -> str:
-    """Resolve Copilot execution mode automatically without cluttering the UI."""
+def _resolve_copilot_mode(token_path: Path, upload_privacy: str) -> tuple[str, bool]:
+    """Resolve upload mode ('Private' -> private_upload, 'Public' -> immediate public)."""
     explicit = os.environ.get("COPILOT_MODE", "").strip().lower()
-    if explicit in {m.value for m in RunMode}:
-        return explicit
-    if token_path.exists():
-        return RunMode.LIVE.value
-    return RunMode.DRY_RUN.value
+    if explicit == RunMode.DRY_RUN.value or not token_path.exists():
+        return RunMode.DRY_RUN.value, False
+    if upload_privacy == "Public":
+        return RunMode.LIVE.value, True
+    return RunMode.PRIVATE_UPLOAD.value, False
 
 
-def _build_settings(runtime_root: Path, token_path: Path, mode_str: str) -> Settings:
+def _build_settings(
+    runtime_root: Path,
+    token_path: Path,
+    mode_str: str,
+    *,
+    immediate_public: bool = False,
+) -> Settings:
     db_file = runtime_root / "shortspilot.db"
     settings = Settings(
         MODE=RunMode(mode_str),
+        YOUTUBE_IMMEDIATE_PUBLIC=immediate_public,
+        DAILY_UPLOAD_CAP=10,
         DATABASE_URL=f"sqlite:///{db_file}",
         OUTPUT_DIR=runtime_root / "outputs",
         CACHE_DIR=runtime_root / "cache",
@@ -90,9 +98,10 @@ def _render_run_result(state: PipelineFlowState) -> None:
     pub = state.publish
     if pub and pub.youtube_video_id and not pub.youtube_video_id.startswith("dryrun_"):
         yt_url = f"https://youtube.com/shorts/{pub.youtube_video_id}"
+        sched = f", publishAt: `{pub.publish_at}`" if pub.publish_at else ""
         st.success(
-            f"Uploaded & scheduled ([{pub.youtube_video_id}]({yt_url})) "
-            f"— privacy: `{pub.privacy_status}`, publishAt: `{pub.publish_at or 'scheduled'}`.",
+            f"Uploaded ([{pub.youtube_video_id}]({yt_url})) "
+            f"— visibility: `{pub.privacy_status}`{sched}.",
             title="Short uploaded to YouTube",
         )
     elif state.gate and state.gate.passed:
@@ -140,8 +149,14 @@ def main() -> None:
     with st.form("copilot_form", border=True):
         topic_prompt = st.text_area(
             "Short prompt",
-            placeholder="e.g. Who Makes More Per Person: USA or Switzerland?",
+            placeholder="e.g. List of countries by GDP per capita",
             key="topic_prompt",
+        )
+        upload_privacy = st.segmented_control(
+            "Upload mode",
+            options=["Private", "Public"],
+            default="Private",
+            key="upload_privacy",
         )
         submitted = st.form_submit_button(
             "Create & Upload Short",
@@ -155,8 +170,15 @@ def main() -> None:
         if not prompt_text:
             st.warning("Enter a prompt to create a Short.")
         else:
-            chosen_mode = _resolve_copilot_mode(token_path)
-            run_settings = _build_settings(runtime_root, token_path, chosen_mode)
+            chosen_mode, immediate_public = _resolve_copilot_mode(
+                token_path, upload_privacy or "Private"
+            )
+            run_settings = _build_settings(
+                runtime_root,
+                token_path,
+                chosen_mode,
+                immediate_public=immediate_public,
+            )
             with st.status("Creating & uploading Short...", expanded=True) as status_box:
                 st.write("Researching live facts, rendering 3D maps & verifying gates...")
                 import flows.daily_pipeline as daily_pipeline

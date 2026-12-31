@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     YOUTUBE_TOKEN_PATH: Path = Path("./secrets/youtube_token.json")
     YOUTUBE_CHANNEL_ID: str = ""
     YOUTUBE_CONTAINS_SYNTHETIC_MEDIA: bool = True
+    YOUTUBE_IMMEDIATE_PUBLIC: bool = False
     YOUTUBE_CATEGORY_ID: str = "27"
     YOUTUBE_DAILY_UPLOAD_QUOTA_BUCKET: int = Field(default=100, ge=1)
 
