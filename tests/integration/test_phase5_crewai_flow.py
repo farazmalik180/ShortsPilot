@@ -70,23 +70,23 @@ def test_fact_checker_and_gate_block_fabricated_claims(tmp_path: Path) -> None:
     research = ResearchOutput(
         candidates=[
             ResearchCandidate(
-                title="CrewAI Flows Release",
-                source_name="github",
-                source_url="https://github.com/crewAIInc/crewAI",
+                title="Countries Where Everyone Lives on One Side",
+                source_name="wikipedia",
+                source_url="https://en.wikipedia.org/wiki/Population_density",
                 published_at="2026-12-28",
-                summary="Typed Pydantic state orchestration.",
-                key_facts=["Flows use typed Pydantic state machines."],
-                category="framework",
+                summary="Nile Valley and Balochistan concentration.",
+                key_facts=["Egypt concentrates 95 percent along the Nile."],
+                category="demographics",
             )
         ],
-        sources_checked=["github"],
+        sources_checked=["wikipedia"],
         retrieved_at=datetime.now(UTC),
     )
     topic = TopicSelection(
-        chosen_title="CrewAI Flows Release",
-        chosen_format=ContentFormat.LIVE_DEMO,
-        angle="Testing typed state machines.",
-        source_urls=["https://github.com/crewAIInc/crewAI"],
+        chosen_title="Countries Where Everyone Lives on One Side",
+        chosen_format=ContentFormat.MAP_MYSTERY,
+        angle="Testing demographic concentration.",
+        source_urls=["https://en.wikipedia.org/wiki/Population_density"],
         max_historical_similarity=0.1,
         dedup_passed=True,
     )
@@ -100,17 +100,17 @@ def test_fact_checker_and_gate_block_fabricated_claims(tmp_path: Path) -> None:
         verified=True,
     )
     bad_script = ScriptDraft(
-        title_working="CrewAI Flows Shocking Speed",
+        title_working="Shocking Geography Hack",
         segments=[
             ScriptSegment(
                 section="hook",
-                spoken_text="CrewAI is 999% faster than everything!",
+                spoken_text="This country is 999% empty!",
                 visual_cue="visual cue",
                 estimated_seconds=10.0,
             ),
             ScriptSegment(
                 section="insight",
-                spoken_text="Typed state helps.",
+                spoken_text="Geography shapes cities.",
                 visual_cue="visual cue",
                 estimated_seconds=10.0,
             ),
@@ -121,12 +121,12 @@ def test_fact_checker_and_gate_block_fabricated_claims(tmp_path: Path) -> None:
                 estimated_seconds=10.0,
             ),
         ],
-        full_narration="CrewAI is 999% faster than everything! You won't believe this secret hack.",
+        full_narration="This country is 999% empty! You won't believe this secret hack.",
         claims=[
             ClaimLink(
-                claim_text="CrewAI is 999% faster in benchmarks.",
+                claim_text="Population is 999% concentrated in benchmarks.",
                 evidence_type="source_url",
-                source_url="https://github.com/crewAIInc/crewAI",
+                source_url="https://en.wikipedia.org/wiki/Population_density",
             )
         ],
         total_estimated_seconds=30.0,
@@ -226,9 +226,9 @@ def test_custom_topic_prompt_shapes_selection(tmp_path: Path) -> None:
     flow = ShortsPilotFlow(
         settings=s,
         allow_network=False,
-        topic_prompt="Sandboxed Python tool execution",
+        topic_prompt="Why Nobody Lives in Northern Canada",
     )
     flow.kickoff()
     assert flow.state.topic is not None
-    assert "Sandboxed Python tool execution" in flow.state.topic.chosen_title
+    assert "Northern Canada" in flow.state.topic.chosen_title
     assert flow.state.gate is not None and flow.state.gate.passed is True

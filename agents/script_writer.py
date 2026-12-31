@@ -1,4 +1,4 @@
-"""Agent 4: Script Writer — writes 30-60s Short scripts with claim-to-evidence links."""
+"""Agent 4: Script Writer — Geo Logue-style 40-50s scripts with map beats & claim links."""
 
 from __future__ import annotations
 
@@ -23,18 +23,19 @@ from tools.llm_provider import LiteLLMProvider
 
 @tool("draft_grounded_script")
 def draft_grounded_script_tool(topic_title: str) -> str:
-    """Validate script structure requirements for a 30-60s YouTube Short."""
-    return f"Grounded script structure ready for: {topic_title}"
+    """Validate Geo Logue-style Shorts script structure."""
+    return f"Geo storytelling script structure ready for: {topic_title}"
 
 
 def build_script_writer_agent(settings: Settings | None = None) -> Agent:
-    """Create the CrewAI Script Writer Agent."""
+    """Create the CrewAI Geography Script Writer Agent."""
     return build_crewai_agent(
-        role="Technical YouTube Shorts Script Writer",
-        goal="Write crisp 30-60s scripts where every factual claim links to a real source or demo.",
+        role="Geo Logue-Style YouTube Shorts Script Writer",
+        goal="Write 40-50s curiosity-hook scripts with map scenes and verified claim links.",
         backstory=(
-            "You distill AI-agent engineering insights into punchy, honest 40-second Shorts "
-            "(hook, insight, demo, takeaway, CTA) with zero fabricated statistics."
+            "You craft vivid, rapid-paced world-facts Shorts: an intriguing opening question, "
+            "3-4 concrete country examples with map cues, a surprising twist, and a CTA. "
+            "Every claim binds strictly to Wikipedia/REST Countries data or sandbox output."
         ),
         tools=[draft_grounded_script_tool],
         settings=settings,
@@ -55,45 +56,45 @@ def run_script_writer(
     feedback: str = "",
     llm_provider: LiteLLMProvider | None = None,
 ) -> tuple[ScriptDraft, int, float]:
-    """Produce a 30-60s ScriptDraft grounded strictly in retrieved sources and demo output."""
+    """Produce a 40-50s Geo Logue-style ScriptDraft grounded strictly in retrieved evidence."""
     _ = settings or get_settings()
     primary_url = topic.source_urls[0] if topic.source_urls else ""
-    matching_cand = next(
+    cand = next(
         (c for c in research.candidates if str(c.source_url) == primary_url),
         research.candidates[0],
     )
-    clean_fact = _clean_text(matching_cand.key_facts[0]) if matching_cand.key_facts else ""
-    metric_items = list(demo.metrics.items())
-    first_metric_key = metric_items[0][0] if metric_items else "exit_code"
-    first_metric_val = metric_items[0][1] if metric_items else demo.exit_code
-
+    clean_facts = [_clean_text(f) for f in cand.key_facts]
+    countries = list(cand.countries) if cand.countries else ["Pakistan", "Egypt", "Paraguay"]
     chart_labels = [str(k) for k, v in demo.metrics.items() if isinstance(v, (int, float))][:4]
     chart_values = [float(v) for _, v in demo.metrics.items() if isinstance(v, (int, float))][:4]
     default_chart: dict[str, list[str] | list[float] | str] = (
-        {"title": "Verified Sandbox Metrics", "labels": chart_labels, "values": chart_values}
+        {"title": topic.chosen_title[:36], "labels": chart_labels, "values": chart_values}
         if chart_labels
         else {}
     )
 
     if llm_provider is not None:
         prompt = (
-            f"Write an 85-120 word (~32-48 second spoken) YouTube Short script about: "
-            f"{topic.chosen_title}\n"
+            f"Write an 85-120 word (~35-48 second spoken) Geo Logue-style YouTube Short script:\n"
+            f"Topic: {topic.chosen_title}\n"
             f"Format: {topic.chosen_format.value}\n"
             f"Verified source URL: {primary_url}\n"
-            f"Verified source fact: {clean_fact[:250]}\n"
-            f"Verified sandbox demo stdout: {demo.stdout_excerpt[:400]}\n"
-            f"Verified demo metrics: {demo.metrics}\n"
+            f"Verified facts: {clean_facts[:4]}\n"
+            f"Countries: {countries}\n"
+            f"Verified sandbox metrics: {demo.metrics}\n"
             + (f"Previous rejection feedback to fix: {feedback}\n" if feedback else "")
-            + "EVERY ClaimLink MUST either reference the exact source_url above OR "
-            "evidence_type='demo_output' with an exact metric key from Verified demo metrics. "
-            "Never invent benchmarks, percentages, or unverified claims."
+            + "Structure: 1) Curiosity-gap hook question, 2-4) Country/map insight beats with "
+            "highlight_countries populated and short stat_callout, 5) Surprising twist + "
+            "engaging question CTA for comments.\n"
+            "EVERY ClaimLink MUST reference either the exact source_url above OR "
+            "evidence_type='demo_output' with an exact metric key from Verified sandbox metrics. "
+            "Never invent statistics or populations."
         )
         try:
             draft, tokens, cost = try_provider_json(
                 llm_provider,
                 prompt,
-                "You write concise, strictly fact-grounded technical YouTube Shorts scripts.",
+                "You write engaging, strictly fact-grounded world-geography YouTube Shorts.",
                 ScriptDraft,
             )
             if draft is not None:
@@ -103,64 +104,68 @@ def run_script_writer(
         except Exception as exc:  # noqa: BLE001
             structlog.get_logger(__name__).warning("script_llm_fallback", error=type(exc).__name__)
 
+    metric_items = list(demo.metrics.items())
+    first_key = metric_items[0][0] if metric_items else "exit_code"
+    first_val = metric_items[0][1] if metric_items else demo.exit_code
+    fact_0 = clean_facts[0] if clean_facts else topic.angle
+    fact_1 = clean_facts[1] if len(clean_facts) > 1 else fact_0
+    fact_2 = clean_facts[2] if len(clean_facts) > 2 else fact_0
+
     segments = [
         ScriptSegment(
             section="hook",
-            spoken_text=(
-                f"Why do AI agent pipelines break in production? "
-                f"Let us test {topic.chosen_title[:55]} live in an isolated sandbox."
-            ),
-            visual_cue="Title banner + sandbox code editor opening",
-            estimated_seconds=7.0,
+            spoken_text=f"What makes {topic.chosen_title.lower()} one of Earth's wildest patterns?",
+            visual_cue="World map zoom hook",
+            highlight_countries=countries[:3],
+            stat_callout="Verified World Facts",
+            estimated_seconds=6.0,
         ),
         ScriptSegment(
             section="insight",
-            spoken_text=(f"Recent engineering work highlights a simple rule: {clean_fact[:140]}."),
-            visual_cue="Source URL callout card",
-            estimated_seconds=9.0,
+            spoken_text=fact_0[:220],
+            visual_cue="Animated map highlight 1",
+            highlight_countries=[countries[0]] if countries else [],
+            stat_callout=f"{first_key}: {first_val}",
+            estimated_seconds=10.0,
         ),
         ScriptSegment(
             section="demo",
-            spoken_text=(
-                f"We ran a real secret-free sandbox check and confirmed "
-                f"{first_metric_key} equals {first_metric_val} with exit code zero."
-            ),
-            visual_cue="Live terminal stdout + verified metric bar chart",
-            estimated_seconds=11.0,
+            spoken_text=fact_1[:220],
+            visual_cue="Animated map highlight 2 + chart",
+            highlight_countries=[countries[1]] if len(countries) > 1 else countries[:1],
+            stat_callout="Geographic Concentration",
+            estimated_seconds=10.0,
         ),
         ScriptSegment(
             section="takeaway",
-            spoken_text=(
-                "Wrap every retrieved source as untrusted data, bind claims to URLs or real "
-                "execution logs, and enforce automated quality gates before publishing."
-            ),
-            visual_cue="Checklist diagram overlay",
+            spoken_text=f"Even more surprising: {fact_2[:200]}",
+            visual_cue="Twist country zoom",
+            highlight_countries=[countries[-1]] if countries else [],
+            stat_callout="Map Twist",
             estimated_seconds=9.0,
         ),
         ScriptSegment(
             section="cta",
-            spoken_text="Follow ShortsPilot for daily verified AI agent engineering demos.",
-            visual_cue="End badge with source links reminder",
-            estimated_seconds=4.0,
+            spoken_text="Which country surprised you the most? Drop it in the comments!",
+            visual_cue="Full region recap + question",
+            highlight_countries=countries[:3],
+            stat_callout="Comment Below",
+            estimated_seconds=5.0,
         ),
     ]
     full_narration = " ".join(seg.spoken_text for seg in segments)
     claims = [
         ClaimLink(
-            claim_text=clean_fact[:300] or f"Topic sourced from {primary_url}",
+            claim_text=fact_0[:300],
             evidence_type="source_url",
             source_url=primary_url,
         ),
         ClaimLink(
-            claim_text=(
-                f"Sandbox demo {demo.demo_name} verified {first_metric_key}={first_metric_val}."
-            ),
+            claim_text=f"Verified geographic metric {first_key} equals {first_val}.",
             evidence_type="demo_output",
-            demo_evidence_key=first_metric_key,
+            demo_evidence_key=first_key,
         ),
     ]
-    chart_labels = [str(k) for k, v in demo.metrics.items() if isinstance(v, (int, float))][:4]
-    chart_values = [float(v) for _, v in demo.metrics.items() if isinstance(v, (int, float))][:4]
 
     draft = ScriptDraft(
         title_working=topic.chosen_title[:100],
@@ -168,10 +173,6 @@ def run_script_writer(
         full_narration=full_narration,
         claims=claims,
         total_estimated_seconds=sum(s.estimated_seconds for s in segments),
-        chart_spec=(
-            {"title": "Verified Sandbox Metrics", "labels": chart_labels, "values": chart_values}
-            if chart_labels
-            else {}
-        ),
+        chart_spec=default_chart,
     )
     return draft, 0, 0.0

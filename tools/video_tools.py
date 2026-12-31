@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import textwrap
 from pathlib import Path
+from typing import Any
 
 import imageio_ffmpeg
 import matplotlib
@@ -108,10 +109,11 @@ def _save_header_png(
     img = Image.new("RGBA", (width, height), (11, 15, 25, 255))
     draw = ImageDraw.Draw(img)
     badge_font = _load_sans_font(24)
-    title_font = _load_sans_font(34)
-    draw.rounded_rectangle([40, 24, 340, 68], radius=14, fill=(37, 99, 235, 255))
-    draw.text((58, 34), format_label.upper()[:20], fill=(255, 255, 255, 255), font=badge_font)
-    draw.text((40, 86), title[:42], fill=(248, 250, 252, 255), font=title_font)
+    title_font = _load_sans_font(29)
+    draw.rounded_rectangle([40, 22, 360, 66], radius=14, fill=(37, 99, 235, 255))
+    draw.text((58, 32), format_label.upper()[:20], fill=(255, 255, 255, 255), font=badge_font)
+    display_title = title if len(title) <= 52 else f"{title[:49].rstrip()}..."
+    draw.text((40, 86), display_title, fill=(248, 250, 252, 255), font=title_font)
     img.save(out_png)
     return out_png
 
@@ -334,3 +336,134 @@ def assemble_short_video(
         tts_backend=tts_backend,
         stt_backend=stt_backend,
     )
+
+
+def assemble_geo_short_video(
+    *,
+    title: str,
+    format_label: str,
+    segments: list[Any],
+    default_countries: list[str],
+    chart_spec: dict[str, list[str] | list[float] | str] | None,
+    output_dir: Path,
+    settings: Settings | None = None,
+) -> VideoProductionResult:
+    """Assemble multi-scene animated 9:16 Geography Short synced to per-segment audio."""
+    import wave
+
+    from tools.geo_visuals import animate_scene_ken_burns, render_map_scene_png
+    from tools.stt_provider import get_stt_provider
+    from tools.tts_provider import FallbackSpeechProvider, get_tts_provider
+
+    cfg = settings or get_settings()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    tts = get_tts_provider(cfg)
+    stt = get_stt_provider(cfg)
+
+    accent_palette = ["#38bdf8", "#f59e0b", "#22c55e", "#a855f7", "#ec4899"]
+    seg_wavs: list[Path] = []
+    seg_clips: list[Path] = []
+    all_cues: list[CaptionCue] = []
+    cursor_sec = 0.0
+    tts_backend = "piper"
+
+    with tempfile.TemporaryDirectory(prefix="sp_geo_") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        for idx, seg in enumerate(segments):
+            wav_file = tmp_path / f"seg_{idx}.wav"
+            if isinstance(tts, FallbackSpeechProvider):
+                est = max(5.5, min(14.0, float(getattr(seg, "estimated_seconds", 8.0))))
+                tts_res = tts.synthesize(seg.spoken_text, wav_file, min_duration_sec=est)
+            else:
+                tts_res = tts.synthesize(seg.spoken_text, wav_file)
+            tts_backend = tts_res.backend
+            seg_wavs.append(wav_file)
+
+            # Align captions tightly inside this segment's exact audio window
+            seg_cues = stt.align_captions(wav_file, seg.spoken_text)
+            for cue in seg_cues:
+                all_cues.append(
+                    CaptionCue(
+                        start_sec=round(cursor_sec + cue.start_sec, 3),
+                        end_sec=round(cursor_sec + cue.end_sec, 3),
+                        text=cue.text,
+                    )
+                )
+
+            hi_countries = list(getattr(seg, "highlight_countries", []) or [])
+            if not hi_countries and default_countries:
+                hi_countries = [default_countries[idx % len(default_countries)]]
+            stat_callout = str(getattr(seg, "stat_callout", "") or "")
+            headline = ", ".join(hi_countries[:2]).upper() if hi_countries else seg.section.upper()
+            scene_png = tmp_path / f"scene_{idx}.png"
+            render_map_scene_png(
+                output_png=scene_png,
+                highlight_countries=hi_countries,
+                headline=headline,
+                stat_callout=stat_callout,
+                accent_color=accent_palette[idx % len(accent_palette)],
+            )
+            scene_mp4 = tmp_path / f"scene_{idx}.mp4"
+            animate_scene_ken_burns(
+                scene_png=scene_png,
+                output_mp4=scene_mp4,
+                duration_sec=tts_res.duration_sec,
+                fps=cfg.VIDEO_FPS,
+                width=cfg.VIDEO_WIDTH,
+                height=cfg.VIDEO_HEIGHT,
+                zoom_in=(idx % 2 == 0),
+            )
+            seg_clips.append(scene_mp4)
+            cursor_sec += tts_res.duration_sec
+
+        # Concatenate segment WAVs cleanly into one PCM WAV
+        raw_wav = output_dir / "narration_raw.wav"
+        with wave.open(str(raw_wav), "wb") as out_wf:
+            for idx, sw in enumerate(seg_wavs):
+                with wave.open(str(sw), "rb") as in_wf:
+                    if idx == 0:
+                        out_wf.setparams(in_wf.getparams())
+                    out_wf.writeframes(in_wf.readframes(in_wf.getnframes()))
+
+        # Concatenate animated map scenes via FFmpeg concat demuxer
+        concat_list = tmp_path / "scenes.txt"
+        concat_list.write_text(
+            "\n".join(f"file '{c.as_posix()}'" for c in seg_clips),
+            encoding="utf-8",
+        )
+        merged_scenes_mp4 = tmp_path / "merged_scenes.mp4"
+        proc = subprocess.run(
+            [
+                ffmpeg_exe,
+                "-y",
+                "-f",
+                "concat",
+                "-safe",
+                "0",
+                "-i",
+                str(concat_list),
+                "-c",
+                "copy",
+                str(merged_scenes_mp4),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+        if proc.returncode != 0 or not merged_scenes_mp4.exists():
+            raise RuntimeError(f"Scene concat failed: {proc.stderr[-400:]}")
+
+        return assemble_short_video(
+            title=title,
+            format_label=format_label,
+            demo_video_path=merged_scenes_mp4,
+            narration_wav_path=raw_wav,
+            caption_cues=all_cues,
+            chart_spec=chart_spec,
+            output_dir=output_dir,
+            tts_backend=tts_backend,
+            stt_backend=stt.backend_name,
+            settings=cfg,
+        )

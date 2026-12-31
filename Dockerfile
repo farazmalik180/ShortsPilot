@@ -27,6 +27,7 @@ COPY dashboard ./dashboard
 COPY evals ./evals
 COPY scripts ./scripts
 COPY infra ./infra
+COPY assets ./assets
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 
 RUN uv pip install --no-cache . awslambdaric && \

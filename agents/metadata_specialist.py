@@ -1,4 +1,4 @@
-"""Agent 7: Metadata Specialist — writes honest, non-clickbait titles, descriptions, and tags."""
+"""Agent 7: Metadata Specialist — Geo Logue-style honest titles, descriptions, and tags."""
 
 from __future__ import annotations
 
@@ -28,11 +28,11 @@ def generate_honest_metadata_tool(title: str) -> str:
 def build_metadata_specialist_agent(settings: Settings | None = None) -> Agent:
     """Create the CrewAI Metadata Specialist Agent."""
     return build_crewai_agent(
-        role="Honest YouTube Metadata Specialist",
-        goal="Craft clear, non-clickbait Shorts titles, source-linked descriptions, and tags.",
+        role="Geography Shorts Metadata Specialist",
+        goal="Craft curiosity-driven, honest Shorts titles, source-linked descriptions, and tags.",
         backstory=(
-            "You optimize discoverability without hype or misleading claims, always attributing "
-            "every primary source URL in the description and setting disclosure flags accurately."
+            "You write clean, engaging geography titles like Geo Logue without clickbait, "
+            "always citing Wikipedia/REST Countries sources and setting disclosure flags."
         ),
         tools=[generate_honest_metadata_tool],
         settings=settings,
@@ -47,24 +47,25 @@ def run_metadata_specialist(
     settings: Settings | None = None,
     llm_provider: LiteLLMProvider | None = None,
 ) -> tuple[MetadataPackage, int, float]:
-    """Generate compliant YouTube Shorts metadata with source attribution."""
+    """Generate Geo Logue-style compliant YouTube Shorts metadata with source attribution."""
     cfg = settings or get_settings()
     tokens = 0
     cost = 0.0
 
     if llm_provider is not None:
         prompt = (
-            f"Generate honest YouTube Shorts metadata for:\n"
+            f"Generate honest Geo Logue-style YouTube Shorts metadata for:\n"
             f"Topic: {topic.chosen_title}\n"
             f"Summary: {script.full_narration[:350]}\n"
             f"Source URLs: {topic.source_urls}\n"
-            "Title <= 95 chars, zero clickbait, include '#Shorts' and source URLs in description."
+            "Title <= 95 chars, curiosity-gap without clickbait, end description with an "
+            "engaging question, source URLs, and #Geography #WorldFacts #Shorts."
         )
         try:
             pkg, tokens, cost = try_provider_json(
                 llm_provider,
                 prompt,
-                "You write accurate, non-clickbait developer metadata.",
+                "You write accurate, engaging geography YouTube Shorts metadata.",
                 MetadataPackage,
             )
             if pkg is not None:
@@ -85,16 +86,16 @@ def run_metadata_specialist(
     source_lines = "\n".join(f"- {u}" for u in topic.source_urls)
     description = (
         f"{topic.angle[:240]}\n\n"
-        f"Verified in an isolated sandbox by ShortsPilot.\n\n"
+        f"Which fact surprised you the most?\n\n"
         f"Sources:\n{source_lines}\n\n"
-        f"Disclosure: Narration audio was synthesized using open-source AI TTS.\n"
-        f"#AIAgents #Shorts #SoftwareEngineering"
+        f"Disclosure: Narration audio was synthesized using open-source Piper TTS.\n"
+        f"#Geography #WorldFacts #MapAnimation #Shorts"
     )
     tags = [
-        "ai agents",
-        "python",
+        "geography",
+        "world facts",
+        "map animation",
         topic.chosen_format.value.replace("_", " "),
-        "llm engineering",
         "shorts",
     ]
     _ = research

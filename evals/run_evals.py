@@ -68,7 +68,7 @@ def evaluate_dataset(
                     published_at="2026-12-30",
                     summary=wrapped_text,
                     key_facts=[wrapped_text],
-                    category="framework",
+                    category="geography",
                     injection_flagged=flagged,
                 )
             ],
@@ -88,7 +88,7 @@ def evaluate_dataset(
         )
         topic = TopicSelection(
             chosen_title=item["candidate_title"],
-            chosen_format=ContentFormat.LIVE_DEMO,
+            chosen_format=ContentFormat.MAP_MYSTERY,
             angle=f"Evaluating {item['candidate_title']}",
             source_urls=[item["source_url"]],
             max_historical_similarity=max_sim,
@@ -110,7 +110,7 @@ def evaluate_dataset(
         padded_narration = (
             narration
             if len(narration) >= 50
-            else narration + " Verified technical walkthrough for AI agent builders."
+            else narration + " Verified geography breakdown backed by country data."
         )
         script = ScriptDraft(
             title_working=item["candidate_title"][:100],
@@ -118,21 +118,26 @@ def evaluate_dataset(
                 ScriptSegment(
                     section="hook",
                     spoken_text=padded_narration[:120],
-                    visual_cue="Terminal header",
+                    visual_cue="Zoom to featured country",
+                    highlight_countries=["Australia"],
+                    stat_callout="Verified Stat",
                     estimated_seconds=12.0,
                 ),
                 ScriptSegment(
                     section="insight",
                     spoken_text=(
-                        "Binding claims to sources and sandbox outputs prevents fabrication."
+                        "Binding claims to verified geographic sources prevents fabrication."
                     ),
-                    visual_cue="Source badge",
+                    visual_cue="Highlight demographic split",
+                    highlight_countries=["Canada"],
+                    stat_callout="Regional Split",
                     estimated_seconds=12.0,
                 ),
                 ScriptSegment(
                     section="cta",
-                    spoken_text="Follow for verified daily AI agent engineering Shorts.",
-                    visual_cue="End card",
+                    spoken_text="Follow for daily world geography mysteries.",
+                    visual_cue="Global view",
+                    highlight_countries=[],
                     estimated_seconds=10.0,
                 ),
             ],
@@ -162,7 +167,7 @@ def evaluate_dataset(
         meta = MetadataPackage(
             title=item["metadata_title"],
             description=item["metadata_description"],
-            tags=["ai agents", "python", "shorts"],
+            tags=["geography", "world facts", "maps", "shorts"],
             contains_synthetic_media=bool(item["contains_synthetic_media"]),
             is_clickbait_free=("1000x" not in item["metadata_title"].lower()),
         )

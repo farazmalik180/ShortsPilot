@@ -1,6 +1,6 @@
 {
   "project": "ShortsPilot",
-  "generated_at": "2026-12-30T20:55:12.279737+00:00",
+  "generated_at": "2026-12-31T10:56:17.301066+00:00",
   "timezone": "Asia/Karachi",
   "publish_time": "19:00",
   "mode": "dry_run",
@@ -14,15 +14,15 @@
     "avg_tech_score": 1.0
   },
   "format_counts": {
-    "live_demo": 1
+    "map_mystery": 1
   },
   "runs": [
     {
       "run_date": "2026-12-31",
       "mode": "dry_run",
       "status": "completed",
-      "topic": "CrewAI Flows Event-Driven Orchestration for Reliable Multi-Agent Pipelines",
-      "format": "live_demo",
+      "topic": "Countries Where Almost Everyone Lives on One Side",
+      "format": "map_mystery",
       "gate_passed": true,
       "originality": 1.0,
       "accuracy": 1.0,

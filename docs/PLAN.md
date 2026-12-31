@@ -2,16 +2,16 @@
 
 ## 1. Overview & Requirements
 
-**ShortsPilot** is a fully autonomous multi-agent system built with **CrewAI Flows** that researches, produces, quality-checks, and publishes **one YouTube Short per day** covering AI agents (frameworks, tutorials, comparisons, and news) at `19:00` in a configurable IANA timezone (default `Asia/Karachi`).
+**ShortsPilot** is a fully autonomous multi-agent system built with **CrewAI Flows** that researches world-fact & geography topics, verifies facts in a sandbox, produces animated 9:16 vector-map Shorts, quality-checks, and publishes **one YouTube Short per day** at `19:00` in a configurable IANA timezone (default `Asia/Karachi`).
 
 ### Functional Requirements
 1. **Autonomous Daily Pipeline** (`PIPELINE_TIME=14:00`, `PUBLISH_TIME=19:00`, `TIMEZONE=Asia/Karachi`):
-   - **Research Agent**: retrieves fresh AI-agent news, releases, papers (arXiv), and GitHub projects from real sources with provenance URLs.
-   - **Topic Strategist**: selects topic & rotates formats (`live_demo`, `framework_comparison`, `agent_fails`, `news_analysis`, `concept_explainer`), blocks near-duplicates via embedding similarity against all historical videos, and incorporates Analyst feedback.
-   - **Demo Engineer**: writes and executes a small **real** agent demo in an isolated sandbox (restricted subprocess / Docker, zero secrets, allowlisted network), captures real stdout/metrics and screen recording, and fails the run if the demo fails. Never fabricates results.
-   - **Script Writer**: writes a 30–60s Shorts script (hook, one insight, one takeaway, CTA) where every factual claim links to a retrieved source URL or verified demo artifact.
+   - **Research Agent**: retrieves fresh geography and world-fact stories from Wikipedia, REST Countries, and verified offline seeds with provenance URLs.
+   - **Topic Strategist**: selects topic & rotates formats (`map_mystery`, `population_paradox`, `border_anomaly`, `country_comparison`, `geography_explainer`), blocks near-duplicates via embedding similarity against all historical videos, and incorporates Analyst feedback.
+   - **Demo Engineer**: runs deterministic Python statistical & geographic verification in an isolated sandbox (restricted subprocess, zero secrets, allowlisted network) and fails the run if verification fails. Never fabricates results.
+   - **Script Writer**: writes a 35–55s fast-paced Shorts script with beat-level `highlight_countries` and `stat_callout` where every factual claim links to a retrieved source URL or verified metric.
    - **Fact Checker**: independently verifies every claim against its cited source/artifact; rejects unsupported claims.
-   - **Video Producer**: deterministically assembles a 9:16 (1080×1920) vertical MP4 using FFmpeg + MoviePy, free/open-source TTS (Piper behind swappable interface), free STT caption timing, burned-in captions, and programmatic charts/diagrams.
+   - **Video Producer**: deterministically assembles a 9:16 (1080×1920) vertical MP4 with animated dark-mode Natural Earth vector maps (`tools/geo_visuals.py`), FFmpeg `zoompan`, Piper neural TTS, burned-in captions, and optional comparison bar charts.
    - **Metadata Specialist**: generates honest, non-clickbait title (<=100 chars), description with source links, and tags.
    - **Compliance & Quality Gate**: scores originality, factual accuracy, YouTube policy risk (inauthentic content, misleading metadata, copyright, synthetic-content disclosure), and technical quality (duration 20–60s, 1080×1920, -14 LUFS loudness bounds, caption sync). Enforces config thresholds; never lowers thresholds.
    - **Publisher**: idempotently uploads via official YouTube Data API v3 (`videos.insert` resumable upload) according to `MODE` (`dry_run` | `private_upload` | `live`), setting `status.privacyStatus="private"`, `status.publishAt` (next 19:00 in configured TZ), `status.selfDeclaredMadeForKids=false`, and `status.containsSyntheticMedia` where applicable, reconciling state with `videos.list`.

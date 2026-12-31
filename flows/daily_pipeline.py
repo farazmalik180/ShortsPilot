@@ -181,7 +181,11 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
             cb = CircuitBreakerManager(session)
 
             # 1. Research Agent
-            research = run_research_agent(self.cfg, allow_network=self.allow_network)
+            research = run_research_agent(
+                self.cfg,
+                allow_network=self.allow_network,
+                topic_prompt=self._topic_prompt,
+            )
             self.state.research = research
             audit.log(
                 self.state.run_id,
@@ -221,9 +225,13 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
                 )
                 return cast(PipelineFlowState, self.state)
 
-            # 3. Demo Engineer (must execute & verify real sandbox output)
+            # 3. Geo Data & Visual Engineer (sandboxed verification + map preview)
             demo, d_tok, d_cost = run_demo_engineer(
-                topic, run_dir, self.cfg, llm_provider=self.llm_provider
+                topic,
+                run_dir,
+                self.cfg,
+                llm_provider=self.llm_provider,
+                research=research,
             )
             self.state.demo = demo
             self.state.tokens_used += d_tok

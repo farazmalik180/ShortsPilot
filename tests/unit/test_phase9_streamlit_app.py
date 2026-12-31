@@ -19,7 +19,7 @@ def test_streamlit_studio_renders_and_enforces_upload_confirmation() -> None:
 
     # Attempting private_upload without confirming pre-live checklist shows error
     at.segmented_control(key="run_mode").set_value("private_upload")
-    at.text_area(key="topic_prompt").set_value("CrewAI Flows vs LangGraph")
+    at.text_area(key="topic_prompt").set_value("Countries Where Almost Everyone Lives on One Side")
     at.form_submit_button[0].click().run()
     assert not at.exception
     assert at.error
@@ -43,7 +43,7 @@ def test_streamlit_studio_runs_prompt_in_dry_run_mode() -> None:
 
     with patch("flows.daily_pipeline.run_daily_pipeline", return_value=fake_state) as mock_run:
         at = AppTest.from_file(_APP_PATH, default_timeout=20).run()
-        at.text_area(key="topic_prompt").set_value("Sandboxed Python Tool Execution")
+        at.text_area(key="topic_prompt").set_value("Why 95% of Egypt Lives Along the Nile")
         at.form_submit_button[0].click().run()
 
     assert not at.exception

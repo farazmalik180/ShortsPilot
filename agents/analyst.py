@@ -47,8 +47,8 @@ def run_analyst(session: Session, settings: Settings | None = None) -> AnalystRe
         report = AnalystReport(
             videos_analyzed=0,
             avg_views=0.0,
-            best_formats=[ContentFormat.LIVE_DEMO, ContentFormat.FRAMEWORK_COMPARISON],
-            hook_insights="Insufficient live metrics yet; prioritizing live sandbox demos.",
+            best_formats=[ContentFormat.MAP_MYSTERY, ContentFormat.POPULATION_PARADOX],
+            hook_insights="Insufficient live metrics yet; prioritizing map mysteries.",
             avoid_topics=[],
             abnormal_view_drop_detected=False,
             updated_at=datetime.now(UTC),
@@ -73,7 +73,7 @@ def run_analyst(session: Session, settings: Settings | None = None) -> AnalystRe
         topic = session.scalars(
             select(TopicRecord).where(TopicRecord.run_id == vid.run_id).limit(1)
         ).first()
-        fmt = topic.format if topic else ContentFormat.LIVE_DEMO.value
+        fmt = topic.format if topic else ContentFormat.MAP_MYSTERY.value
         format_views[fmt].append(up.views)
 
     avg_views = round(sum(all_views) / max(1, len(all_views)), 2)
@@ -103,7 +103,7 @@ def run_analyst(session: Session, settings: Settings | None = None) -> AnalystRe
         except ValueError:
             continue
     if not ranked_formats:
-        ranked_formats = [ContentFormat.LIVE_DEMO]
+        ranked_formats = [ContentFormat.MAP_MYSTERY]
 
     insights = (
         f"Analyzed {len(uploads)} upload(s); avg_views={avg_views:.1f}; "

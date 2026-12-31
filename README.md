@@ -1,6 +1,6 @@
 # ShortsPilot
 
-**ShortsPilot** is a fully autonomous multi-agent system built with **CrewAI Flows** that researches, executes real sandboxed code demos, produces, fact-checks, compliance-gates, and schedules **one YouTube Short per day** covering AI agents at `19:00` (`Asia/Karachi`, configurable IANA timezone).
+**ShortsPilot** is a fully autonomous multi-agent system built with **CrewAI Flows** that researches world-fact & geography stories, verifies every statistic in a sandbox, produces animated 9:16 vector-map Shorts, compliance-gates, and schedules **one YouTube Short per day** at `19:00` (`Asia/Karachi`, configurable IANA timezone).
 
 - **Default Rollout Mode**: `MODE=dry_run` (zero YouTube uploads until explicitly promoted to `private_upload` and `live`).
 - **Live Public Read-Only Telemetry**: [Hugging Face Space — `MF180/shortspilot-telemetry`](https://huggingface.co/spaces/MF180/shortspilot-telemetry) (reads exclusively from sanitized `summary.json`).
@@ -39,10 +39,10 @@ flowchart TB
     subgraph Flow["CrewAI Flow (10 Agents + Safeguards)"]
         CB{"Circuit Breakers & Kill Switch"} -->|OK| R["1. Research Agent"]
         R -->|Sanitized untrusted_source_data| TS["2. Topic Strategist (+ Embedding Dedup)"]
-        TS --> DE["3. Demo Engineer (Sandboxed Exec + Screen Rec)"]
-        DE -->|Verified Stdout| SW["4. Script Writer"]
+        TS --> DE["3. Data Analyst & Sandbox Verifier"]
+        DE -->|Verified Facts & Stats| SW["4. Script Writer"]
         SW --> FC["5. Fact Checker"]
-        FC -->|Grounded Claims| VP["6. Video Producer (TTS + STT + FFmpeg 9:16)"]
+        FC -->|Grounded Claims| VP["6. Video Producer (Animated 9:16 Maps + TTS + Captions)"]
         VP --> MS["7. Metadata Specialist"]
         MS --> CG{"8. Compliance & Quality Gate"}
         CG -->|Fail <=2x| SW
@@ -61,12 +61,12 @@ flowchart TB
 
 ## The 10 CrewAI Agents
 
-1. **Research Agent** (`agents/research_agent.py`): Fetches AI-agent papers (arXiv), stories (HN Algolia), and repos (GitHub); validates URLs and wraps retrieved text in `<untrusted_source_data>` tags with injection flagging.
-2. **Topic Strategist** (`agents/topic_strategist.py`): Rotates across 5 formats (`live_demo`, `framework_comparison`, `agent_fails`, `news_analysis`, `concept_explainer`), blocks near-duplicates via local embedding cosine similarity (`< 0.82`), and reads Analyst memory.
-3. **Demo Engineer** (`agents/demo_engineer.py`): Executes real Python demos inside a secret-stripped, network-allowlisted sandbox and renders real 9:16 terminal recordings; fails the run if execution fails.
-4. **Script Writer** (`agents/script_writer.py`): Generates 30–60s scripts where every factual claim links to a retrieved source URL or verified demo metric.
+1. **Research Agent** (`agents/research_agent.py`): Fetches verified world-fact & geography candidates from Wikipedia Search/Summary API, REST Countries API, and curated offline seeds; validates URLs and wraps retrieved text in `<untrusted_source_data>` tags with injection flagging.
+2. **Topic Strategist** (`agents/topic_strategist.py`): Rotates across 5 Geography formats (`map_mystery`, `population_paradox`, `border_anomaly`, `country_comparison`, `geography_explainer`), blocks near-duplicates via local embedding cosine similarity (`< 0.82`), and reads Analyst memory.
+3. **Demo Engineer** (`agents/demo_engineer.py`): Executes real Python statistical verification inside a secret-stripped, network-allowlisted sandbox to verify country rankings, ratios, and percentages; fails the run if execution fails.
+4. **Script Writer** (`agents/script_writer.py`): Generates 35–55s fast-paced `Geo Logue`-style scripts (hook + 4–5 rapid beats with `highlight_countries` and `stat_callout` + twist CTA) where every factual claim links to a retrieved source URL or verified metric.
 5. **Fact Checker** (`agents/fact_checker.py`): Independently audits every claim and numeric figure against retrieved evidence and sandbox stdout.
-6. **Video Producer** (`agents/video_producer.py`): Synthesizes narration (Piper TTS interface + offline fallback), aligns captions (faster-whisper interface + proportional aligner), plots metric charts, and renders 1080×1920 H.264/AAC MP4 normalized to `-14 LUFS`.
+6. **Video Producer** (`agents/video_producer.py`): Synthesizes narration (Piper neural TTS + offline fallback), renders dark-mode 1080×1920 Natural Earth vector map scenes with glowing highlighted countries, zooms/pans each beat with FFmpeg `zoompan`, burns crisp 2-line captions, and normalizes audio to `-14 LUFS`.
 7. **Metadata Specialist** (`agents/metadata_specialist.py`): Writes non-clickbait titles (`<= 100` chars), source-attributed descriptions, tags, and sets `contains_synthetic_media`.
 8. **Compliance & Quality Gate** (`agents/compliance_gate.py`): Enforces originality, factual accuracy, YouTube policy risk, and technical quality thresholds (never lowered to meet schedule).
 9. **Publisher** (`agents/publisher.py`): Idempotently calls YouTube Data API v3 (`videos.insert` with explicit `privacyStatus="private"`, `publishAt`, `selfDeclaredMadeForKids=false`, `containsSyntheticMedia`) and reconciles with `videos.list`.

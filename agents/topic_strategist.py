@@ -1,4 +1,4 @@
-"""Agent 2: Topic Strategist — rotates formats, blocks near-duplicates, uses Analyst feedback."""
+"""Agent 2: Topic Strategist — rotates Geo Logue-style formats & blocks near-duplicates."""
 
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ from models.schemas import ContentFormat, ResearchOutput, TopicSelection
 from tools.embedding_tools import check_topic_duplication
 
 FORMAT_ROTATION = [
-    ContentFormat.LIVE_DEMO,
-    ContentFormat.FRAMEWORK_COMPARISON,
-    ContentFormat.AGENT_FAILS,
-    ContentFormat.NEWS_ANALYSIS,
-    ContentFormat.CONCEPT_EXPLAINER,
+    ContentFormat.MAP_MYSTERY,
+    ContentFormat.POPULATION_PARADOX,
+    ContentFormat.BORDER_ANOMALY,
+    ContentFormat.COUNTRY_COMPARISON,
+    ContentFormat.GEOGRAPHY_EXPLAINER,
 ]
 
 
@@ -34,11 +34,11 @@ def check_topic_uniqueness_tool(candidate_title: str) -> str:
 def build_topic_strategist_agent(settings: Settings | None = None) -> Agent:
     """Create the CrewAI Topic Strategist Agent."""
     return build_crewai_agent(
-        role="AI Content Topic Strategist",
-        goal="Pick a non-duplicate, high-signal AI-agent topic and rotate formats cleanly.",
+        role="Geography Shorts Topic Strategist",
+        goal="Pick a non-duplicate, curiosity-driven geography topic and rotate formats cleanly.",
         backstory=(
-            "You balance practical demos, comparisons, failure post-mortems, news, and concepts, "
-            "leveraging channel analytics and embedding deduplication."
+            "You choose high-retention world-facts angles like map mysteries, demographic "
+            "paradoxes, and border anomalies while blocking duplicate topics."
         ),
         tools=[check_topic_uniqueness_tool],
         settings=settings,
@@ -56,7 +56,7 @@ def run_topic_strategist(
     settings: Settings | None = None,
     topic_prompt: str = "",
 ) -> tuple[TopicSelection, list[float]]:
-    """Select best non-duplicate topic, rotate format, and incorporate Analyst memory."""
+    """Select best non-duplicate topic, rotate Geo format, and apply Analyst memory."""
     cfg = settings or get_settings()
     past_topics = session.scalars(
         select(TopicRecord).where(TopicRecord.selected.is_(True)).order_by(TopicRecord.id.asc())
@@ -74,7 +74,6 @@ def run_topic_strategist(
         preferred_formats = json.loads(memory.best_formats_json or "[]")
         hook_note = memory.hook_insights
 
-    # Rotate format deterministically while honoring Analyst top format every 3rd run
     next_format = FORMAT_ROTATION[len(past_topics) % len(FORMAT_ROTATION)]
     if preferred_formats and len(past_topics) % 3 == 2:
         try:
@@ -86,7 +85,6 @@ def run_topic_strategist(
     best_vec: list[float] = []
     prompt_terms = {w.lower() for w in re.findall(r"[a-z0-9]{3,}", topic_prompt)}
 
-    # Rank candidates by overlap with optional topic_prompt while preserving source order
     ordered_candidates = sorted(
         research.candidates,
         key=lambda c: sum(1 for t in prompt_terms if t in f"{c.title} {c.summary}".lower()),
@@ -100,12 +98,8 @@ def run_topic_strategist(
         clean_summary = _strip_untrusted_tags(cand.summary)
         if any(avoid.lower() in cand.title.lower() for avoid in avoid_topics if avoid):
             continue
-        candidate_title = (
-            f"{topic_prompt.strip()[:90]} — {cand.title[:65]}"
-            if topic_prompt.strip()
-            else cand.title[:160]
-        )
-        sim, closest, passed, vec = check_topic_duplication(
+        candidate_title = topic_prompt.strip()[:150] if topic_prompt.strip() else cand.title[:160]
+        sim, _, passed, vec = check_topic_duplication(
             f"{candidate_title} {clean_summary[:160]}",
             history_pairs,
             threshold=effective_threshold,
@@ -124,10 +118,9 @@ def run_topic_strategist(
             break
 
     if best_selection is None:
-        # All candidates were near-duplicates or flagged -> return failed dedup selection explicitly
         first = research.candidates[0]
         sim, _, _, vec = check_topic_duplication(
-            first.title, history_pairs, threshold=cfg.DEDUP_SIMILARITY_THRESHOLD
+            first.title, history_pairs, threshold=effective_threshold
         )
         best_selection = TopicSelection(
             chosen_title=first.title[:160],

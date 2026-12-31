@@ -10,17 +10,17 @@ from pydantic import BaseModel, Field, HttpUrl
 
 
 class ContentFormat(StrEnum):
-    """Rotating YouTube Shorts formats."""
+    """Rotating Geography & World-Facts YouTube Shorts formats."""
 
-    LIVE_DEMO = "live_demo"
-    FRAMEWORK_COMPARISON = "framework_comparison"
-    AGENT_FAILS = "agent_fails"
-    NEWS_ANALYSIS = "news_analysis"
-    CONCEPT_EXPLAINER = "concept_explainer"
+    MAP_MYSTERY = "map_mystery"
+    POPULATION_PARADOX = "population_paradox"
+    BORDER_ANOMALY = "border_anomaly"
+    COUNTRY_COMPARISON = "country_comparison"
+    GEOGRAPHY_EXPLAINER = "geography_explainer"
 
 
 class ResearchCandidate(BaseModel):
-    """Single retrieved news item, paper, release, or GitHub project."""
+    """Single retrieved geography / world-facts candidate with verified source provenance."""
 
     title: str = Field(min_length=5, max_length=200)
     source_name: str = Field(min_length=2, max_length=80)
@@ -28,7 +28,9 @@ class ResearchCandidate(BaseModel):
     published_at: str
     summary: str = Field(min_length=20, max_length=1200)
     key_facts: list[str] = Field(min_length=1, max_length=8)
-    category: Literal["framework", "paper", "release", "tutorial", "news"]
+    countries: list[str] = Field(default_factory=list)
+    metrics: dict[str, float | int | str] = Field(default_factory=dict)
+    category: Literal["geography", "demographics", "borders", "climate", "world_fact"]
     injection_flagged: bool = False
 
 
@@ -78,11 +80,13 @@ class ClaimLink(BaseModel):
 
 
 class ScriptSegment(BaseModel):
-    """Timed segment of the Short script."""
+    """Timed visual + narration beat of the Short script."""
 
     section: Literal["hook", "insight", "demo", "takeaway", "cta"]
     spoken_text: str = Field(min_length=5, max_length=500)
     visual_cue: str = Field(min_length=3, max_length=200)
+    highlight_countries: list[str] = Field(default_factory=list)
+    stat_callout: str = ""
     estimated_seconds: float = Field(gt=0.0, le=30.0)
 
 

@@ -72,7 +72,7 @@ def test_sanitized_summary_strips_secrets_and_internal_paths(tmp_path: Path) -> 
             TopicRecord(
                 run_id="r1",
                 title="Agents Demo gsk_secret1234567890abcdef",
-                format="live_demo",
+                format="map_mystery",
                 embedding_json="[]",
                 similarity_max=0.1,
             )

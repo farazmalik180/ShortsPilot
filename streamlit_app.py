@@ -192,8 +192,8 @@ def main() -> None:
 
     st.title("ShortsPilot Studio")
     st.caption(
-        "Autonomous multi-agent YouTube Shorts pipeline (CrewAI Flows, sandboxed demos, "
-        "fact-checking, and compliance gates)."
+        "Autonomous Geography & World-Facts YouTube Shorts pipeline (CrewAI Flows, "
+        "animated vector maps, fact-checking, and compliance gates)."
     )
 
     passcode = os.environ.get("APP_PASSCODE", "").strip()
@@ -222,8 +222,8 @@ def main() -> None:
                 topic_prompt = st.text_area(
                     "Topic prompt (optional)",
                     placeholder=(
-                        "Leave blank for autonomous daily AI-agent research, or enter a topic "
-                        "such as: Compare CrewAI Flows vs LangGraph StateGraph in a live sandbox"
+                        "Leave blank for autonomous daily geography research, or enter a topic "
+                        "such as: Countries where almost everyone lives on one side"
                     ),
                     key="topic_prompt",
                 )
@@ -235,7 +235,7 @@ def main() -> None:
                         key="run_mode",
                     )
                     allow_network = st.toggle(
-                        "Fetch live sources (arXiv, HN, GitHub)",
+                        "Fetch live sources (Wikipedia, REST Countries)",
                         value=True,
                         key="allow_network",
                     )

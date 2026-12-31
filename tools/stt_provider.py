@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import wave
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
+
+import numpy as np
+import structlog
 
 from models.config import Settings, get_settings
 from models.schemas import CaptionCue
+
+logger = structlog.get_logger(__name__)
 
 
 class STTProvider(Protocol):
@@ -25,6 +30,9 @@ class FasterWhisperSTTProvider:
 
     backend_name = "faster_whisper"
 
+    def __init__(self) -> None:
+        self._model: Any = None
+
     def is_available(self) -> bool:
         try:
             import faster_whisper  # noqa: F401
@@ -32,39 +40,56 @@ class FasterWhisperSTTProvider:
             return False
         return True
 
-    def align_captions(self, audio_path: Path, transcript: str) -> list[CaptionCue]:
-        from faster_whisper import WhisperModel
+    def _load_wav_16k(self, audio_path: Path) -> np.ndarray:
+        with wave.open(str(audio_path), "rb") as wf:
+            rate = wf.getframerate()
+            channels = wf.getnchannels()
+            raw = wf.readframes(wf.getnframes())
+        pcm = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        if channels > 1:
+            pcm = pcm.reshape(-1, channels).mean(axis=1)
+        if rate != 16000 and len(pcm) > 0:
+            new_len = max(1, int(round(len(pcm) * 16000.0 / float(rate))))
+            pcm = np.interp(
+                np.linspace(0.0, 1.0, new_len, endpoint=False),
+                np.linspace(0.0, 1.0, len(pcm), endpoint=False),
+                pcm,
+            ).astype(np.float32)
+        return pcm
 
-        model = WhisperModel("tiny", device="cpu", compute_type="int8")
-        segments, _ = model.transcribe(str(audio_path), word_timestamps=True)
-        cues: list[CaptionCue] = []
-        for seg in segments:
-            words = seg.words or []
-            if not words:
-                text = seg.text.strip()
-                if text:
+    def align_captions(self, audio_path: Path, transcript: str) -> list[CaptionCue]:
+        try:
+            from faster_whisper import WhisperModel
+
+            if self._model is None:
+                self._model = WhisperModel("tiny", device="cpu", compute_type="int8")
+            audio_16k = self._load_wav_16k(audio_path)
+            segments, _ = self._model.transcribe(audio_16k, word_timestamps=True)
+            detected_words = [w for seg in segments for w in (seg.words or [])]
+            ref_words = [w.strip() for w in transcript.split() if w.strip()]
+            cues: list[CaptionCue] = []
+            if detected_words and ref_words:
+                speech_start = float(detected_words[0].start)
+                speech_end = max(float(detected_words[-1].end), speech_start + 0.5)
+                groups = [" ".join(ref_words[i : i + 4]) for i in range(0, len(ref_words), 4)]
+                weights = [max(3, len(g)) for g in groups]
+                total_w = float(sum(weights))
+                cursor = speech_start
+                span_total = speech_end - speech_start
+                for group, w in zip(groups, weights, strict=True):
+                    end = min(speech_end, cursor + (w / total_w) * span_total)
                     cues.append(
                         CaptionCue(
-                            start_sec=seg.start,
-                            end_sec=max(seg.end, seg.start + 0.3),
-                            text=text[:120],
+                            start_sec=round(cursor, 3),
+                            end_sec=round(max(end, cursor + 0.25), 3),
+                            text=group[:120],
                         )
                     )
-                continue
-            for i in range(0, len(words), 4):
-                chunk = words[i : i + 4]
-                text = " ".join(w.word.strip() for w in chunk).strip()
-                if text:
-                    cues.append(
-                        CaptionCue(
-                            start_sec=round(float(chunk[0].start), 3),
-                            end_sec=round(
-                                max(float(chunk[-1].end), float(chunk[0].start) + 0.25), 3
-                            ),
-                            text=text[:120],
-                        )
-                    )
-        return cues or ProportionalAlignmentSTT().align_captions(audio_path, transcript)
+                    cursor = end
+            return cues or ProportionalAlignmentSTT().align_captions(audio_path, transcript)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("faster_whisper_fallback", error=type(exc).__name__)
+            return ProportionalAlignmentSTT().align_captions(audio_path, transcript)
 
 
 class ProportionalAlignmentSTT:

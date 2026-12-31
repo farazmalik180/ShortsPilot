@@ -8,7 +8,6 @@ from models.config import Settings
 from tools.media_gen import get_media_gen_provider
 from tools.research_tools import gather_research_candidates
 from tools.sandbox_runner import run_sandboxed_demo
-from tools.screen_recorder import render_demo_screen_recording
 from tools.stt_provider import ProportionalAlignmentSTT
 from tools.tts_provider import FallbackSpeechProvider
 from tools.video_tools import assemble_short_video
@@ -17,7 +16,7 @@ from tools.video_tools import assemble_short_video
 def test_research_offline_fallback_and_sanitization() -> None:
     out = gather_research_candidates(allow_network=False)
     assert len(out.candidates) >= 2
-    assert "offline_seed" in out.sources_checked
+    assert "offline_geo_seed" in out.sources_checked
     assert all(c.summary.startswith("<untrusted_source_data") for c in out.candidates)
 
 
@@ -50,8 +49,18 @@ def test_full_deterministic_video_assembly(tmp_path: Path) -> None:
     demo = run_sandboxed_demo("agent_pipeline_demo", demo_code)
     assert demo.verified is True
 
+    from tools.geo_visuals import animate_scene_ken_burns, render_map_scene_png
+
+    scene_png = tmp_path / "map_scene.png"
+    render_map_scene_png(
+        output_png=scene_png,
+        highlight_countries=["Pakistan", "Egypt", "Paraguay"],
+        headline="ONE-SIDED POPULATIONS",
+        stat_callout="Egypt: 95% along the Nile",
+    )
+    assert scene_png.exists() and scene_png.stat().st_size > 10_000
     rec_mp4 = tmp_path / "demo_rec.mp4"
-    render_demo_screen_recording(demo, rec_mp4, target_duration_sec=4.0, fps=10)
+    animate_scene_ken_burns(scene_png=scene_png, output_mp4=rec_mp4, duration_sec=3.0, fps=10)
     assert rec_mp4.exists() and rec_mp4.stat().st_size > 10_000
 
     script = (
@@ -72,7 +81,7 @@ def test_full_deterministic_video_assembly(tmp_path: Path) -> None:
     settings = Settings(OUTPUT_DIR=tmp_path / "out", VIDEO_FPS=15)
     prod = assemble_short_video(
         title="Real Sandboxed Agent Pipeline",
-        format_label="live_demo",
+        format_label="map_mystery",
         demo_video_path=rec_mp4,
         narration_wav_path=tts_res.audio_path,
         caption_cues=cues,

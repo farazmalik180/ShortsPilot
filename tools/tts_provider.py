@@ -43,6 +43,7 @@ class PiperTTSProvider:
     def __init__(self, model_path: str = "", cache_dir: Path | None = None) -> None:
         self.model_path = model_path
         self.cache_dir = cache_dir or Path("./data/cache/piper")
+        self._voice: object | None = None
 
     def _resolve_model(self) -> Path | None:
         if self.model_path and Path(self.model_path).exists():
@@ -84,9 +85,11 @@ class PiperTTSProvider:
         if model_file is None:
             raise RuntimeError("Piper voice model not available")
         output_wav.parent.mkdir(parents=True, exist_ok=True)
-        voice = PiperVoice.load(str(model_file))
+        if self._voice is None:
+            self._voice = PiperVoice.load(str(model_file))
+        voice = self._voice
         with wave.open(str(output_wav), "wb") as wf:
-            voice.synthesize_wav(text, wf)
+            voice.synthesize_wav(text, wf)  # type: ignore[attr-defined]
         with wave.open(str(output_wav), "rb") as wf:
             duration = wf.getnframes() / float(wf.getframerate())
         return TTSResult(audio_path=output_wav, duration_sec=round(duration, 3), backend="piper")
@@ -99,10 +102,12 @@ class FallbackSpeechProvider:
         self.sample_rate = sample_rate
         self.words_per_minute = words_per_minute
 
-    def synthesize(self, text: str, output_wav: Path) -> TTSResult:
+    def synthesize(
+        self, text: str, output_wav: Path, *, min_duration_sec: float = 25.0
+    ) -> TTSResult:
         output_wav.parent.mkdir(parents=True, exist_ok=True)
         words = [w for w in text.split() if w.strip()]
-        duration = max(25.0, min(56.0, (len(words) / self.words_per_minute) * 60.0))
+        duration = max(min_duration_sec, min(56.0, (len(words) / self.words_per_minute) * 60.0))
         total_samples = int(duration * self.sample_rate)
 
         t = np.arange(total_samples, dtype=np.float64) / self.sample_rate

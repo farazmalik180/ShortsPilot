@@ -1,11 +1,10 @@
-"""Deterministic research fetchers (arXiv, Hacker News, GitHub) with injection sanitization."""
+"""Deterministic Geography & World-Facts research fetchers (Wikipedia, REST Countries, Seed)."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, TypedDict
 
-import feedparser
 import httpx
 import structlog
 
@@ -14,48 +13,89 @@ from tools.safety import is_safe_http_url, sanitize_untrusted_text
 
 logger = structlog.get_logger(__name__)
 
-_OFFLINE_SEED_CANDIDATES: list[dict[str, object]] = [
+
+class _GeoSeed(TypedDict):
+    title: str
+    source_name: str
+    source_url: str
+    published_at: str
+    summary: str
+    key_facts: list[str]
+    countries: list[str]
+    metrics: dict[str, float | int | str]
+    category: Literal["geography", "demographics", "borders", "climate", "world_fact"]
+
+
+_OFFLINE_GEO_SEEDS: list[_GeoSeed] = [
     {
-        "title": "CrewAI Flows Event-Driven Orchestration for Reliable Multi-Agent Pipelines",
-        "source_name": "github_releases",
-        "source_url": "https://github.com/crewAIInc/crewAI",
+        "title": "Countries Where Almost Everyone Lives on One Side",
+        "source_name": "wikipedia_geography",
+        "source_url": "https://en.wikipedia.org/wiki/Population_density",
         "published_at": "2026-12-28",
         "summary": (
-            "CrewAI Flows combine deterministic Python state machines (@start, @listen, @router) "
-            "with autonomous agent crews for typed Pydantic state validation and retries."
+            "Deserts, mountain ranges, and valleys force huge populations into narrow strips. "
+            "In Egypt over 95 percent of people live near the Nile River Valley and Delta. "
+            "In Pakistan Balochistan covers about 44 percent of land with roughly 6 percent of "
+            "the population, while Paraguay concentrates 98 percent east of the Paraguay River."
         ),
         "key_facts": [
-            "Flows use @start, @listen, and @router decorators with typed Pydantic state.",
-            "Deterministic Python control flow surrounds stochastic LLM crew calls.",
+            "Egypt concentrates over 95 percent of its population along the Nile Valley and Delta.",
+            "Balochistan covers about 44 percent of Pakistan's land with 6 percent of its people.",
+            "Nearly 98 percent of Paraguay's people live east of the Paraguay River.",
         ],
-        "category": "framework",
+        "countries": ["Pakistan", "Egypt", "China", "Niger", "Paraguay"],
+        "metrics": {"Egypt_Nile_%": 95, "Balochistan_Area_%": 44, "Paraguay_East_%": 98},
+        "category": "demographics",
     },
     {
-        "title": "Sandboxing LLM Tool Execution: Least-Privilege Subprocesses & Allowlists",
-        "source_name": "arxiv_cs_ai",
-        "source_url": "https://arxiv.org/abs/2402.04253",
+        "title": "Why Almost Nobody Lives in Northern Canada",
+        "source_name": "wikipedia_demographics",
+        "source_url": "https://en.wikipedia.org/wiki/Demographics_of_Canada",
         "published_at": "2026-12-27",
         "summary": (
-            "Agentic coding systems face prompt-injection and credential-exfiltration risks when "
-            "running model code; stripped environments and network allowlists reduce blast radius."
+            "Canada is the second-largest country by total area at 9.98 million square km, "
+            "yet roughly 66 percent of Canadians live within 100 km of the southern US border "
+            "due to the Canadian Shield and subarctic climate."
         ),
         "key_facts": [
-            "Stripped environment variables prevent secret leakage in child processes.",
-            "Network egress allowlists block SSRF against cloud metadata endpoints.",
+            "Canada covers 9.98 million square kilometers as the second-largest country.",
+            "About 66 percent of Canadians live within 100 kilometers of the United States border.",
         ],
-        "category": "paper",
+        "countries": ["Canada", "United States of America"],
+        "metrics": {"Near_US_Border_%": 66, "North_Vastness_%": 34},
+        "category": "geography",
+    },
+    {
+        "title": "Countries With Multiple Official Capitals",
+        "source_name": "wikipedia_capitals",
+        "source_url": "https://en.wikipedia.org/wiki/List_of_countries_with_multiple_capitals",
+        "published_at": "2026-12-26",
+        "summary": (
+            "Most countries have one capital, yet South Africa splits branches across Pretoria, "
+            "Cape Town, and Bloemfontein—3 capitals—while Bolivia uses both Sucre and La Paz."
+        ),
+        "key_facts": [
+            "South Africa has 3 capitals: Pretoria, Cape Town, and Bloemfontein.",
+            "Bolivia splits constitutional and executive seats between Sucre and La Paz.",
+        ],
+        "countries": ["South Africa", "Bolivia", "Netherlands"],
+        "metrics": {"South_Africa_Capitals": 3, "Bolivia_Capitals": 2},
+        "category": "borders",
     },
 ]
 
 
 def _make_candidate(
+    *,
     title: str,
     source_name: str,
     source_url: str,
     published_at: str,
     raw_summary: str,
     key_facts: list[str],
-    category: Literal["framework", "paper", "release", "tutorial", "news"],
+    countries: list[str],
+    metrics: dict[str, float | int | str],
+    category: Literal["geography", "demographics", "borders", "climate", "world_fact"],
 ) -> ResearchCandidate | None:
     if not is_safe_http_url(source_url):
         return None
@@ -75,154 +115,148 @@ def _make_candidate(
         published_at=published_at[:40],
         summary=sanitized_summary[:1200],
         key_facts=sanitized_facts,
+        countries=countries[:8],
+        metrics=metrics,
         category=category,
         injection_flagged=flagged,
     )
 
 
-def fetch_arxiv_candidates(
-    max_results: int = 4, timeout_sec: float = 10.0
+def fetch_wikipedia_geography_candidates(
+    query: str = "geography population distribution capital border anomaly",
+    max_results: int = 4,
+    timeout_sec: float = 10.0,
 ) -> list[ResearchCandidate]:
-    """Retrieve recent AI agent papers from arXiv Atom feed."""
-    url = (
-        "https://export.arxiv.org/api/query?"
-        f"search_query=all:%22AI+agent%22+OR+all:%22LLM+agent%22&sortBy=submittedDate"
-        f"&sortOrder=descending&max_results={max_results}"
-    )
+    """Search Wikipedia for verified geography & demographic articles and fetch summaries."""
     items: list[ResearchCandidate] = []
+    headers = {"User-Agent": "ShortsPilot/1.0 (https://github.com/farazmalik180/ShortsPilot)"}
     try:
-        resp = httpx.get(url, timeout=timeout_sec)
-        resp.raise_for_status()
-        feed = feedparser.parse(resp.text)
-        for entry in feed.entries[:max_results]:
-            title = str(entry.get("title", "")).replace("\n", " ").strip()
-            link = str(entry.get("link", ""))
-            summary = str(entry.get("summary", "")).replace("\n", " ").strip()
-            published = str(entry.get("published", ""))[:10]
-            if len(title) >= 5 and len(summary) >= 20:
-                cand = _make_candidate(
-                    title=title,
-                    source_name="arxiv",
-                    source_url=link,
-                    published_at=published or datetime.now(UTC).strftime("%Y-%m-%d"),
-                    raw_summary=summary,
-                    key_facts=[summary[:240]],
-                    category="paper",
-                )
-                if cand is not None:
-                    items.append(cand)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("arxiv_fetch_failed", error=type(exc).__name__)
-    return items
-
-
-def fetch_hackernews_candidates(
-    max_results: int = 4, timeout_sec: float = 10.0
-) -> list[ResearchCandidate]:
-    """Retrieve recent AI agent stories from Hacker News Algolia API."""
-    url = "https://hn.algolia.com/api/v1/search_by_date"
-    items: list[ResearchCandidate] = []
-    try:
-        resp = httpx.get(
-            url,
-            params={"query": "AI agent", "tags": "story", "hitsPerPage": max_results},
-            timeout=timeout_sec,
-        )
-        resp.raise_for_status()
-        hits = resp.json().get("hits", [])
-        for hit in hits[:max_results]:
-            title = str(hit.get("title") or "").strip()
-            story_url = str(
-                hit.get("url") or f"https://news.ycombinator.com/item?id={hit.get('objectID', '')}"
-            )
-            created = str(hit.get("created_at") or "")[:10]
-            points = hit.get("points", 0)
-            comments = hit.get("num_comments", 0)
-            summary = (
-                f"{title}. Discussed on Hacker News with {points} points and {comments} comments."
-            )
-            if len(title) >= 5:
-                cand = _make_candidate(
-                    title=title,
-                    source_name="hackernews",
-                    source_url=story_url,
-                    published_at=created or datetime.now(UTC).strftime("%Y-%m-%d"),
-                    raw_summary=summary,
-                    key_facts=[summary],
-                    category="news",
-                )
-                if cand is not None:
-                    items.append(cand)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("hn_fetch_failed", error=type(exc).__name__)
-    return items
-
-
-def fetch_github_candidates(
-    max_results: int = 4, timeout_sec: float = 10.0
-) -> list[ResearchCandidate]:
-    """Retrieve active AI agent repositories from GitHub public search API."""
-    url = "https://api.github.com/search/repositories"
-    items: list[ResearchCandidate] = []
-    try:
-        resp = httpx.get(
-            url,
+        search_resp = httpx.get(
+            "https://en.wikipedia.org/w/api.php",
             params={
-                "q": "topic:ai-agents stars:>200",
-                "sort": "updated",
-                "order": "desc",
-                "per_page": max_results,
+                "action": "query",
+                "list": "search",
+                "srsearch": query,
+                "srlimit": max_results,
+                "format": "json",
             },
-            headers={"Accept": "application/vnd.github+json"},
+            headers=headers,
             timeout=timeout_sec,
         )
-        resp.raise_for_status()
-        repos = resp.json().get("items", [])
-        for repo in repos[:max_results]:
-            full_name = str(repo.get("full_name") or "")
-            html_url = str(repo.get("html_url") or "")
-            desc = str(repo.get("description") or f"Open-source AI agent repo {full_name}")
-            stars = int(repo.get("stargazers_count") or 0)
-            updated = str(repo.get("pushed_at") or "")[:10]
-            summary = f"{full_name} ({stars} GitHub stars): {desc}"
+        search_resp.raise_for_status()
+        hits = search_resp.json().get("query", {}).get("search", [])
+        for hit in hits[:max_results]:
+            page_title = str(hit.get("title") or "").strip()
+            if not page_title:
+                continue
+            slug = page_title.replace(" ", "_")
+            sum_resp = httpx.get(
+                f"https://en.wikipedia.org/api/rest_v1/page/summary/{slug}",
+                headers=headers,
+                timeout=timeout_sec,
+            )
+            if sum_resp.status_code != 200:
+                continue
+            data = sum_resp.json()
+            extract = str(data.get("extract") or "").strip()
+            page_url = str(
+                data.get("content_urls", {}).get("desktop", {}).get("page")
+                or f"https://en.wikipedia.org/wiki/{slug}"
+            )
+            if len(extract) < 30:
+                continue
+            sentences = [s.strip() for s in extract.split(". ") if len(s.strip()) >= 15]
             cand = _make_candidate(
-                title=f"{full_name}: {desc[:120]}",
-                source_name="github",
-                source_url=html_url,
-                published_at=updated or datetime.now(UTC).strftime("%Y-%m-%d"),
-                raw_summary=summary,
-                key_facts=[f"{full_name} has {stars} stars on GitHub.", desc[:220]],
-                category="framework",
+                title=page_title,
+                source_name="wikipedia",
+                source_url=page_url,
+                published_at=datetime.now(UTC).strftime("%Y-%m-%d"),
+                raw_summary=extract,
+                key_facts=[f"{s}." for s in sentences[:3]] or [extract[:240]],
+                countries=[],
+                metrics={},
+                category="geography",
             )
             if cand is not None:
                 items.append(cand)
     except Exception as exc:  # noqa: BLE001
-        logger.warning("github_fetch_failed", error=type(exc).__name__)
+        logger.warning("wikipedia_fetch_failed", error=type(exc).__name__)
     return items
 
 
-def gather_research_candidates(allow_network: bool = True) -> ResearchOutput:
-    """Gather sanitized research candidates from live feeds with offline fallback."""
+def fetch_restcountries_candidates(timeout_sec: float = 10.0) -> list[ResearchCandidate]:
+    """Compute verified geographic extremes & comparisons from REST Countries API."""
+    items: list[ResearchCandidate] = []
+    try:
+        resp = httpx.get(
+            "https://restcountries.com/v3.1/all",
+            params={"fields": "name,cca3,population,area,region,borders,landlocked"},
+            timeout=timeout_sec,
+        )
+        resp.raise_for_status()
+        countries = resp.json()
+        if not isinstance(countries, list) or len(countries) < 10:
+            return []
+
+        # Verified comparison: most land borders vs zero land borders or extreme area/pop ratios
+        most_bordered = sorted(countries, key=lambda c: len(c.get("borders") or []), reverse=True)[
+            :3
+        ]
+        names = [str(c["name"]["common"]) for c in most_bordered]
+        metrics: dict[str, float | int | str] = {
+            str(c["name"]["common"])[:14]: len(c.get("borders") or []) for c in most_bordered
+        }
+        summary = (
+            f"According to REST Countries geographic records, {names[0]} shares land borders "
+            f"with {metrics[names[0][:14]]} neighbors, followed by {names[1]} with "
+            f"{metrics[names[1][:14]]} and {names[2]} with {metrics[names[2][:14]]}."
+        )
+        cand = _make_candidate(
+            title=f"Countries With the Most Land Borders ({names[0]}, {names[1]}, {names[2]})",
+            source_name="restcountries",
+            source_url="https://restcountries.com/v3.1/all",
+            published_at=datetime.now(UTC).strftime("%Y-%m-%d"),
+            raw_summary=summary,
+            key_facts=[summary],
+            countries=names,
+            metrics=metrics,
+            category="borders",
+        )
+        if cand is not None:
+            items.append(cand)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("restcountries_fetch_failed", error=type(exc).__name__)
+    return items
+
+
+def gather_research_candidates(
+    allow_network: bool = True,
+    topic_prompt: str = "",
+) -> ResearchOutput:
+    """Gather sanitized geography candidates from Wikipedia, REST Countries, and verified seeds."""
     candidates: list[ResearchCandidate] = []
     sources_checked: list[str] = []
 
     if allow_network:
-        sources_checked.extend(["arxiv", "hackernews", "github"])
-        candidates.extend(fetch_arxiv_candidates(max_results=3))
-        candidates.extend(fetch_hackernews_candidates(max_results=3))
-        candidates.extend(fetch_github_candidates(max_results=3))
+        sources_checked.extend(["wikipedia", "restcountries"])
+        wiki_query = topic_prompt.strip() or "geography population distribution borders"
+        candidates.extend(fetch_wikipedia_geography_candidates(query=wiki_query, max_results=4))
+        candidates.extend(fetch_restcountries_candidates())
 
-    if not candidates:
-        sources_checked.append("offline_seed")
-        for seed in _OFFLINE_SEED_CANDIDATES:
+    # Always include curated verified seeds when offline or as fallback choices
+    if not candidates or not allow_network:
+        sources_checked.append("offline_geo_seed")
+        for seed in _OFFLINE_GEO_SEEDS:
             cand = _make_candidate(
-                title=str(seed["title"]),
-                source_name=str(seed["source_name"]),
-                source_url=str(seed["source_url"]),
-                published_at=str(seed["published_at"]),
-                raw_summary=str(seed["summary"]),
-                key_facts=[str(x) for x in seed["key_facts"]],  # type: ignore[attr-defined]
-                category=seed["category"],  # type: ignore[arg-type]
+                title=seed["title"],
+                source_name=seed["source_name"],
+                source_url=seed["source_url"],
+                published_at=seed["published_at"],
+                raw_summary=seed["summary"],
+                key_facts=list(seed["key_facts"]),
+                countries=list(seed["countries"]),
+                metrics=dict(seed["metrics"]),
+                category=seed["category"],
             )
             if cand is not None:
                 candidates.append(cand)
