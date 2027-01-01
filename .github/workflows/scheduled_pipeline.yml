@@ -62,8 +62,10 @@ jobs:
 
       - name: Run ShortsPilot Flow
         env:
-          MODE: ${{ github.event.inputs.mode || 'dry_run' }}
+          MODE: ${{ github.event.inputs.mode || vars.SHORTSPILOT_MODE || 'dry_run' }}
           TIMEZONE: Asia/Karachi
+          TTS_PROVIDER: piper
+          STT_PROVIDER: fallback
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
