@@ -1,8 +1,9 @@
 # ShortsPilot
 
-**ShortsPilot** is a fully autonomous multi-agent system built with **CrewAI Flows** that researches world-fact & geography stories, verifies every statistic in a sandbox, produces animated 9:16 vector-map Shorts, compliance-gates, and schedules **one YouTube Short per day** at `19:00` (`Asia/Karachi`, configurable IANA timezone).
+**ShortsPilot** is a fully autonomous multi-agent system built with **CrewAI Flows** that researches live World Bank, Wikipedia, and REST Countries datasets, verifies metrics in a sandbox, renders **`@GlobeatMaps`-style 3D curved-Earth flag-extrusion Shorts** over NASA Blue Marble imagery, runs strict compliance gates, and publishes to YouTube (`MODE=dry_run` default, interactive **ShortsPilot Copilot** UI on [Streamlit Cloud](https://shortspilot.streamlit.app)).
 
 - **Default Rollout Mode**: `MODE=dry_run` (zero YouTube uploads until explicitly promoted to `private_upload` and `live`).
+- **Interactive Copilot UI**: [ShortsPilot Copilot (`shortspilot.streamlit.app`)](https://shortspilot.streamlit.app) (passcode-gated, single prompt + `Private` / `Public` upload selector).
 - **Live Public Read-Only Telemetry**: [Hugging Face Space — `MF180/shortspilot-telemetry`](https://huggingface.co/spaces/MF180/shortspilot-telemetry) (reads exclusively from sanitized `summary.json`).
 
 ---
@@ -61,12 +62,12 @@ flowchart TB
 
 ## The 10 CrewAI Agents
 
-1. **Research Agent** (`agents/research_agent.py`): Fetches verified world-fact & geography candidates from Wikipedia Search/Summary API, REST Countries API, and curated offline seeds; validates URLs and wraps retrieved text in `<untrusted_source_data>` tags with injection flagging.
-2. **Topic Strategist** (`agents/topic_strategist.py`): Rotates across 5 Geography formats (`map_mystery`, `population_paradox`, `border_anomaly`, `country_comparison`, `geography_explainer`), blocks near-duplicates via local embedding cosine similarity (`< 0.82`), and reads Analyst memory.
-3. **Demo Engineer** (`agents/demo_engineer.py`): Executes real Python statistical verification inside a secret-stripped, network-allowlisted sandbox to verify country rankings, ratios, and percentages; fails the run if execution fails.
-4. **Script Writer** (`agents/script_writer.py`): Generates 35–55s fast-paced `Geo Logue`-style scripts (hook + 4–5 rapid beats with `highlight_countries` and `stat_callout` + twist CTA) where every factual claim links to a retrieved source URL or verified metric.
+1. **Research Agent** (`agents/research_agent.py`): Fetches country rankings and geography data from **World Bank Open Data** (`NY.GDP.PCAP.CD`, `ST.INT.ARVL`), **Wikipedia Search/Summary API**, **REST Countries API**, and verified offline seeds; validates URLs and wraps retrieved text in `<untrusted_source_data>` tags with injection flagging.
+2. **Topic Strategist** (`agents/topic_strategist.py`): Rotates across 5 Geography formats (`map_mystery`, `population_paradox`, `border_anomaly`, `country_comparison`, `geography_explainer`), blocks exact & paraphrase near-duplicates via semantic/concept-clustered embeddings (`HF BGE` / `HashingEmbeddingProvider`), and reads Analyst memory.
+3. **Demo Engineer** (`agents/demo_engineer.py`): Executes Python verification scripts inside a secret-stripped, network-allowlisted sandbox to verify country metrics; fails the run if execution fails.
+4. **Script Writer** (`agents/script_writer.py`): Generates tight ~24–32s `@GlobeatMaps`-style scripts with beat-level `highlight_countries` and `stat_callout` where every factual claim links to a retrieved source URL or verified metric.
 5. **Fact Checker** (`agents/fact_checker.py`): Independently audits every claim and numeric figure against retrieved evidence and sandbox stdout.
-6. **Video Producer** (`agents/video_producer.py`): Synthesizes narration (Piper neural TTS + offline fallback), renders dark-mode 1080×1920 Natural Earth vector map scenes with glowing highlighted countries, zooms/pans each beat with FFmpeg `zoompan`, burns crisp 2-line captions, and normalizes audio to `-14 LUFS`.
+6. **Video Producer** (`agents/video_producer.py`): Synthesizes voiceover (Piper neural TTS with silence trimming + offline fallback), warps NASA Blue Marble imagery onto a 3D curved-Earth globe (`tools/geo_visuals.py`), extrudes flag-patterned country prisms scaled proportionally with `#1` rank badges and ticking counters, layers procedural SFX/sub-bass pulse (`tools/audio_sfx.py`), burns gold active-word captions, and normalizes to `-14 LUFS`.
 7. **Metadata Specialist** (`agents/metadata_specialist.py`): Writes non-clickbait titles (`<= 100` chars), source-attributed descriptions, tags, and sets `contains_synthetic_media`.
 8. **Compliance & Quality Gate** (`agents/compliance_gate.py`): Enforces originality, factual accuracy, YouTube policy risk, and technical quality thresholds (never lowered to meet schedule).
 9. **Publisher** (`agents/publisher.py`): Idempotently calls YouTube Data API v3 (`videos.insert` with explicit `privacyStatus="private"`, `publishAt`, `selfDeclaredMadeForKids=false`, `containsSyntheticMedia`) and reconciles with `videos.list`.
@@ -118,7 +119,9 @@ See [docs/AGENTS.md](docs/AGENTS.md) for deep details on every agent, safeguard,
   - OAuth consent screens left in `Testing` expire refresh tokens after **7 days**; moving the app to **In production** before authorizing prevents 7-day expiry.
   - `status.containsSyntheticMedia` is echoed in write responses only (not returned by `videos.list`), so ShortsPilot persists disclosure state in SQLite `upload_records`.
 - **AWS CDK in Python (vs Terraform)**: Keeps the entire codebase single-language (Python 3.11+), enables type-safe `aws_cdk.assertions` tests in `pytest`, and tags every resource `project=shortspilot` from a single `Tags.of(self).add(...)`.
-- **FFmpeg Filtergraph Compositing**: After benchmarking pure-Python MoviePy frame compositing (>120s per Short), `tools/video_tools.py` delegates multi-overlay compositing (`header + chart + timed captions`) to FFmpeg `filter_complex`, cutting render time to ~3–5 seconds per Short.
+- **Hybrid CrewAI Flow vs. Unguarded ReAct Loops**: Rather than letting an autonomous ReAct loop invoke arbitrary shell/upload tools unguarded, `ShortsPilotFlow` intentionally separates **bounded Groq structured-generation calls** (`DemoEngineer`, `ScriptWriter`, `MetadataSpecialist`) from **deterministic safety verifiers & renderers** (`FactChecker`, `ComplianceGate`, `sandbox_runner`, `YouTubeClient`). CrewAI `Agent` definitions remain swappable per step while enforcing hard Pydantic schemas, token budgets, and non-negotiable gates.
+- **OpenTelemetry & Langfuse Tracing (`tools/observability.py`)**: Every run records OTLP-compatible spans (`outputs/<run_id>/traces.json`) covering latency, token usage, and gate decisions per stage, with optional push to `OTEL_EXPORTER_OTLP_ENDPOINT` or Langfuse.
+- **FFmpeg Filtergraph Compositing**: Pure-Python frame compositing took >120s per Short; delegating timed active-word caption overlays and audio mixing (`amix` + `loudnorm`) to FFmpeg `filter_complex` cuts assembly to a few seconds.
 
 ---
 

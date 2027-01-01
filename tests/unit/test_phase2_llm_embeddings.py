@@ -115,3 +115,31 @@ def test_embedding_dedup_blocks_near_duplicates_and_allows_novel() -> None:
     )
     assert sim_novel < 0.82
     assert passed_novel is True
+
+
+def test_concept_cluster_catches_paraphrase_duplicates() -> None:
+    embedder = HashingEmbeddingProvider()
+    past_vec = embedder.embed("Countries With Most Tourists")
+    history = [("Countries With Most Tourists", json.dumps(past_vec))]
+
+    sim_para, _, passed_para, _ = check_topic_duplication(
+        "Countries With Most International Travelers",
+        history,
+        threshold=0.82,
+        provider=embedder,
+    )
+    assert sim_para >= 0.82
+    assert passed_para is False
+
+
+def test_run_tracer_exports_otlp_payload(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from tools.observability import RunTracer
+
+    tracer = RunTracer(run_id="run_trace_test")
+    with tracer.span("research_agent", {"candidates": 3}):
+        pass
+    out = tracer.export(tmp_path / "traces.json")
+    assert out.exists()
+    data = json.loads(out.read_text(encoding="utf-8"))
+    assert data["span_count"] == 1
+    assert data["otlp"]["resourceSpans"][0]["scopeSpans"][0]["spans"][0]["name"] == "research_agent"

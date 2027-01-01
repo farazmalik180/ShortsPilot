@@ -89,7 +89,8 @@ def run_script_writer(
             "5) Surprise winner + 'Is your country taller? Comment below!' CTA.\n"
             "EVERY ClaimLink MUST reference either the exact source_url above OR "
             "evidence_type='demo_output' with an exact metric key from Verified sandbox metrics. "
-            "Never invent statistics or populations."
+            "Copy exact numbers from Verified facts/metrics verbatim—never invent unstated years "
+            "(like 2022/2023), percentages, or statistics inside ClaimLink.claim_text or narration."
         )
         try:
             draft, tokens, cost = try_provider_json(

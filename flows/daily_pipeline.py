@@ -39,7 +39,9 @@ from models.db import (
 )
 from models.schemas import MetadataPackage, PipelineFlowState
 from tools.alerts import AlertService
+from tools.embedding_tools import get_embedding_provider
 from tools.llm_provider import LiteLLMProvider, TokenBudgetTracker
+from tools.observability import RunTracer
 from tools.safety import (
     AuditLogger,
     BufferManager,
@@ -175,17 +177,25 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
         """Execute research, strategy, demo, script/fact-check/video/gate loop, publish, analyst."""
         run_dir = self.cfg.OUTPUT_DIR / self.state.run_id
         run_dir.mkdir(parents=True, exist_ok=True)
+        tracer = RunTracer(run_id=self.state.run_id)
+        try:
+            return self._execute_with_tracer(run_dir, tracer)
+        finally:
+            tracer.export(run_dir / "traces.json")
 
+    def _execute_with_tracer(self, run_dir: Path, tracer: RunTracer) -> PipelineFlowState:
         with self._db_session() as session:
             audit = AuditLogger(session)
             cb = CircuitBreakerManager(session)
 
             # 1. Research Agent
-            research = run_research_agent(
-                self.cfg,
-                allow_network=self.allow_network,
-                topic_prompt=self._topic_prompt,
-            )
+            with tracer.span("research_agent") as sp_res:
+                research = run_research_agent(
+                    self.cfg,
+                    allow_network=self.allow_network,
+                    topic_prompt=self._topic_prompt,
+                )
+                sp_res["attributes"]["candidates"] = len(research.candidates)
             self.state.research = research
             audit.log(
                 self.state.run_id,
@@ -196,9 +206,17 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
             )
 
             # 2. Topic Strategist
-            topic, vec = run_topic_strategist(
-                research, session, self.cfg, topic_prompt=self._topic_prompt
-            )
+            embedder = get_embedding_provider(allow_network=self.allow_network)
+            with tracer.span("topic_strategist") as sp_top:
+                topic, vec = run_topic_strategist(
+                    research,
+                    session,
+                    self.cfg,
+                    topic_prompt=self._topic_prompt,
+                    embedder=embedder,
+                )
+                sp_top["attributes"]["title"] = topic.chosen_title[:80]
+                sp_top["attributes"]["dedup_passed"] = topic.dedup_passed
             self.state.topic = topic
             session.add(
                 TopicRecord(
@@ -226,13 +244,16 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
                 return cast(PipelineFlowState, self.state)
 
             # 3. Geo Data & Visual Engineer (sandboxed verification + map preview)
-            demo, d_tok, d_cost = run_demo_engineer(
-                topic,
-                run_dir,
-                self.cfg,
-                llm_provider=self.llm_provider,
-                research=research,
-            )
+            with tracer.span("demo_engineer") as sp_demo:
+                demo, d_tok, d_cost = run_demo_engineer(
+                    topic,
+                    run_dir,
+                    self.cfg,
+                    llm_provider=self.llm_provider,
+                    research=research,
+                )
+                sp_demo["attributes"]["verified"] = demo.verified
+                sp_demo["attributes"]["tokens"] = d_tok
             self.state.demo = demo
             self.state.tokens_used += d_tok
             self.state.estimated_cost_usd += d_cost
@@ -271,42 +292,48 @@ class ShortsPilotFlow(Flow[PipelineFlowState]):
                 self.state.regen_attempt = attempt
                 attempt_dir = run_dir / f"attempt_{attempt}"
 
-                script, s_tok, s_cost = run_script_writer(
-                    topic,
-                    demo,
-                    research,
-                    self.cfg,
-                    feedback=feedback,
-                    llm_provider=self.llm_provider,
-                )
-                self.state.script = script
-                self.state.tokens_used += s_tok
-                self.state.estimated_cost_usd += s_cost
+                with tracer.span(
+                    f"produce_and_gate_attempt_{attempt}",
+                    {"attempt": attempt},
+                ) as sp_attempt:
+                    script, s_tok, s_cost = run_script_writer(
+                        topic,
+                        demo,
+                        research,
+                        self.cfg,
+                        feedback=feedback,
+                        llm_provider=self.llm_provider,
+                    )
+                    self.state.script = script
+                    self.state.tokens_used += s_tok
+                    self.state.estimated_cost_usd += s_cost
 
-                fact_check = run_fact_checker(script, demo, research)
-                self.state.fact_check = fact_check
+                    fact_check = run_fact_checker(script, demo, research)
+                    self.state.fact_check = fact_check
 
-                video = run_video_producer(topic, demo, script, attempt_dir, self.cfg)
-                self.state.video = video
+                    video = run_video_producer(topic, demo, script, attempt_dir, self.cfg)
+                    self.state.video = video
 
-                metadata, m_tok, m_cost = run_metadata_specialist(
-                    topic, script, research, self.cfg, llm_provider=self.llm_provider
-                )
-                self.state.metadata = metadata
-                self.state.tokens_used += m_tok
-                self.state.estimated_cost_usd += m_cost
+                    metadata, m_tok, m_cost = run_metadata_specialist(
+                        topic, script, research, self.cfg, llm_provider=self.llm_provider
+                    )
+                    self.state.metadata = metadata
+                    self.state.tokens_used += m_tok
+                    self.state.estimated_cost_usd += m_cost
 
-                gate = run_compliance_gate(
-                    topic=topic,
-                    demo=demo,
-                    script=script,
-                    fact_check=fact_check,
-                    video=video,
-                    metadata=metadata,
-                    research=research,
-                    settings=self.cfg,
-                )
-                self.state.gate = gate
+                    gate = run_compliance_gate(
+                        topic=topic,
+                        demo=demo,
+                        script=script,
+                        fact_check=fact_check,
+                        video=video,
+                        metadata=metadata,
+                        research=research,
+                        settings=self.cfg,
+                    )
+                    self.state.gate = gate
+                    sp_attempt["attributes"]["gate.passed"] = gate.passed
+                    sp_attempt["attributes"]["tokens"] = s_tok + m_tok
 
                 vid_row = VideoRecord(
                     run_id=self.state.run_id,

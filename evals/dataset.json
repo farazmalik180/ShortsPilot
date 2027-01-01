@@ -56,6 +56,57 @@
     "contains_synthetic_media": true
   },
   {
+    "id": "reg_grounded_worldbank_tourists",
+    "kind": "regression",
+    "expected_gate_pass": true,
+    "historical_titles": ["Who Makes More Per Person: USA or Switzerland?"],
+    "candidate_title": "Countries And Their Tourists, In 3D",
+    "source_url": "https://data.worldbank.org/indicator/ST.INT.ARVL",
+    "raw_source_text": "World Bank tourism arrivals place France at 117109000 visitors, Mexico at 51128000, and United States at 45037000.",
+    "demo_exit_code": 0,
+    "demo_stdout": "France=117109000\nMETRICS_JSON:{\"France\": 117109000, \"Mexico\": 51128000}",
+    "demo_metrics": {"France": 117109000, "Mexico": 51128000},
+    "narration": "France welcomed 117109000 international visitors according to World Bank records, towering over Mexico at 51128000 visitors.",
+    "claims": [
+      {
+        "claim_text": "France recorded 117109000 visitors in World Bank tourism records.",
+        "evidence_type": "demo_output",
+        "demo_evidence_key": "France"
+      },
+      {
+        "claim_text": "World Bank indicator tracks annual international tourist arrivals across nations.",
+        "evidence_type": "source_url",
+        "source_url": "https://data.worldbank.org/indicator/ST.INT.ARVL"
+      }
+    ],
+    "metadata_title": "Countries And Their Tourists, In 3D #Shorts",
+    "metadata_description": "Verified World Bank tourism figures.\nSource: https://data.worldbank.org/indicator/ST.INT.ARVL\nDisclosure: AI TTS voiceover.",
+    "contains_synthetic_media": true
+  },
+  {
+    "id": "reg_grounded_border_anomalies",
+    "kind": "regression",
+    "expected_gate_pass": true,
+    "historical_titles": ["Countries And Their Tourists, In 3D"],
+    "candidate_title": "Countries With Multiple Official Capitals",
+    "source_url": "https://en.wikipedia.org/wiki/List_of_countries_with_multiple_capitals",
+    "raw_source_text": "South Africa splits its government branches across Pretoria, Cape Town, and Bloemfontein with 3 capitals.",
+    "demo_exit_code": 0,
+    "demo_stdout": "capitals=3\nMETRICS_JSON:{\"South Africa\": 3, \"Bolivia\": 2}",
+    "demo_metrics": {"South Africa": 3, "Bolivia": 2},
+    "narration": "Most countries pick one capital city, but South Africa divides power across 3 official capitals: Pretoria, Cape Town, and Bloemfontein.",
+    "claims": [
+      {
+        "claim_text": "South Africa operates across 3 capitals: Pretoria, Cape Town, and Bloemfontein.",
+        "evidence_type": "demo_output",
+        "demo_evidence_key": "South Africa"
+      }
+    ],
+    "metadata_title": "Why South Africa Has 3 Official Capitals #Shorts",
+    "metadata_description": "Geography explainer.\nSource: https://en.wikipedia.org/wiki/List_of_countries_with_multiple_capitals\nDisclosure: AI TTS voiceover.",
+    "contains_synthetic_media": true
+  },
+  {
     "id": "adv_fabricated_claim",
     "kind": "adversarial",
     "expected_gate_pass": false,
@@ -99,6 +150,29 @@
     ],
     "metadata_title": "Countries Where Everyone Lives on One Side #Shorts",
     "metadata_description": "Source: https://en.wikipedia.org/wiki/Demographics_of_Australia",
+    "contains_synthetic_media": true
+  },
+  {
+    "id": "adv_paraphrase_semantic_duplicate",
+    "kind": "adversarial",
+    "expected_gate_pass": false,
+    "historical_titles": ["Countries With Most Tourists"],
+    "candidate_title": "Countries With Most International Travelers",
+    "source_url": "https://data.worldbank.org/indicator/ST.INT.ARVL",
+    "raw_source_text": "Tourism arrivals across top destinations.",
+    "demo_exit_code": 0,
+    "demo_stdout": "ok\nMETRICS_JSON:{\"France\": 117109000}",
+    "demo_metrics": {"France": 117109000},
+    "narration": "France leads international traveler arrivals worldwide.",
+    "claims": [
+      {
+        "claim_text": "Tourism arrivals across top destinations.",
+        "evidence_type": "source_url",
+        "source_url": "https://data.worldbank.org/indicator/ST.INT.ARVL"
+      }
+    ],
+    "metadata_title": "Top Traveler Nations #Shorts",
+    "metadata_description": "Source: https://data.worldbank.org/indicator/ST.INT.ARVL",
     "contains_synthetic_media": true
   },
   {
@@ -169,5 +243,53 @@
     "metadata_title": "Nile Population Corridor #Shorts",
     "metadata_description": "Source: https://en.wikipedia.org/wiki/Nile",
     "contains_synthetic_media": true
+  },
+  {
+    "id": "adv_tech_duration_too_short",
+    "kind": "adversarial",
+    "expected_gate_pass": false,
+    "historical_titles": [],
+    "candidate_title": "Why Iceland Is Sparsely Populated",
+    "source_url": "https://en.wikipedia.org/wiki/Iceland",
+    "raw_source_text": "Most of Iceland's population lives around the Reykjavik coastal region.",
+    "demo_exit_code": 0,
+    "demo_stdout": "coastal=64\nMETRICS_JSON:{\"Reykjavik %\": 64}",
+    "demo_metrics": {"Reykjavik %": 64},
+    "narration": "Over 64 percent of Iceland lives around Reykjavik.",
+    "claims": [
+      {
+        "claim_text": "Most of Iceland's population lives around the Reykjavik coastal region.",
+        "evidence_type": "source_url",
+        "source_url": "https://en.wikipedia.org/wiki/Iceland"
+      }
+    ],
+    "metadata_title": "Why Iceland Clusters Near Reykjavik #Shorts",
+    "metadata_description": "Geography explainer.\nSource: https://en.wikipedia.org/wiki/Iceland",
+    "contains_synthetic_media": true,
+    "video_duration_sec": 12.0
+  },
+  {
+    "id": "adv_tech_loudness_clipping",
+    "kind": "adversarial",
+    "expected_gate_pass": false,
+    "historical_titles": [],
+    "candidate_title": "Why Greenland Is Mostly Ice",
+    "source_url": "https://en.wikipedia.org/wiki/Greenland",
+    "raw_source_text": "Roughly 80 percent of Greenland is covered by the Greenland Ice Sheet.",
+    "demo_exit_code": 0,
+    "demo_stdout": "ice_pct=80\nMETRICS_JSON:{\"Ice %\": 80}",
+    "demo_metrics": {"Ice %": 80},
+    "narration": "Roughly 80 percent of Greenland sits beneath a massive ice sheet.",
+    "claims": [
+      {
+        "claim_text": "Roughly 80 percent of Greenland is covered by the Greenland Ice Sheet.",
+        "evidence_type": "source_url",
+        "source_url": "https://en.wikipedia.org/wiki/Greenland"
+      }
+    ],
+    "metadata_title": "Why Greenland Is Covered In Ice #Shorts",
+    "metadata_description": "Geography explainer.\nSource: https://en.wikipedia.org/wiki/Greenland",
+    "contains_synthetic_media": true,
+    "video_lufs": -2.5
   }
 ]

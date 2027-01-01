@@ -14,7 +14,7 @@ from agents.base import build_crewai_agent
 from models.config import Settings, get_settings
 from models.db import LearningMemoryRecord, TopicRecord
 from models.schemas import ContentFormat, ResearchOutput, TopicSelection
-from tools.embedding_tools import check_topic_duplication
+from tools.embedding_tools import EmbeddingProvider, check_topic_duplication
 
 FORMAT_ROTATION = [
     ContentFormat.MAP_MYSTERY,
@@ -55,6 +55,7 @@ def run_topic_strategist(
     session: Session,
     settings: Settings | None = None,
     topic_prompt: str = "",
+    embedder: EmbeddingProvider | None = None,
 ) -> tuple[TopicSelection, list[float]]:
     """Select best non-duplicate topic, rotate Geo format, and apply Analyst memory."""
     cfg = settings or get_settings()
@@ -103,6 +104,7 @@ def run_topic_strategist(
             f"{candidate_title} {clean_summary[:160]}",
             history_pairs,
             threshold=effective_threshold,
+            provider=embedder,
         )
         if passed:
             best_selection = TopicSelection(
@@ -120,7 +122,7 @@ def run_topic_strategist(
     if best_selection is None:
         first = research.candidates[0]
         sim, _, _, vec = check_topic_duplication(
-            first.title, history_pairs, threshold=effective_threshold
+            first.title, history_pairs, threshold=effective_threshold, provider=embedder
         )
         best_selection = TopicSelection(
             chosen_title=first.title[:160],
